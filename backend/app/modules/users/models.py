@@ -1,0 +1,60 @@
+"""Users ORM model (docs/03_DATABASE.md §5.1)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, String, Text, func, text
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.db import Base
+from app.core.enums import UserRole, enum_values
+
+if TYPE_CHECKING:
+    from app.modules.courses.models import Course, Enrollment
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    role: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'student'"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            f"role IN {enum_values(UserRole)}",
+            name="ck_users_role",
+        ),
+        CheckConstraint(
+            "char_length(display_name) BETWEEN 1 AND 100",
+            name="ck_users_display_name_len",
+        ),
+        Index("ux_users_email_lower", func.lower(email), unique=True),
+    )
+
+    owned_courses: Mapped[list[Course]] = relationship(
+        "Course", back_populates="owner", cascade="all, delete-orphan"
+    )
+    enrollments: Mapped[list[Enrollment]] = relationship(
+        "Enrollment", back_populates="user", cascade="all, delete-orphan"
+    )

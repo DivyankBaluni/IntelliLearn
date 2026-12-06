@@ -1,0 +1,37 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Runtime data, uploads, local DBs, and ML/RAG artifacts
+data/
+backend/data/
+*.faiss
+*.joblib
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.tmp
+tmp/
+
+# Node / frontend tooling
+node_modules/
+
+# IDE, OS, and local agent tooling
+.vscode/
+.agents/
+unslop/
+.DS_Store
+Thumbs.db

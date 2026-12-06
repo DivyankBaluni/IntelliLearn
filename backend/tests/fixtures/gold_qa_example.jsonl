@@ -1,0 +1,3 @@
+{"question": "What are the four necessary conditions for deadlock?", "expected_material": "os_notes.pdf", "expected_pages": [4], "answerable": true}
+{"question": "What happens when all four deadlock conditions hold simultaneously?", "expected_material": "os_notes.pdf", "expected_pages": [4], "answerable": true}
+{"question": "What is the recipe for chocolate chip cookies?", "expected_material": null, "expected_pages": [], "answerable": false}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>IntelliLearn</title>
+  <link rel="icon" href="data:,">
+  <script src="./js/theme-init.js"></script>
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/pages.css">
+</head>
+<body>
+  <a class="skip-link" href="#app-root">Skip to main content</a>
+
+  <div class="shell" id="app-shell">
+    <aside class="sidebar" id="app-sidebar" aria-label="Workspace"></aside>
+    <div class="shell-backdrop" id="shell-backdrop" hidden></div>
+
+    <div class="shell__main">
+      <header class="topbar" id="app-topbar"></header>
+      <div class="status-banner" id="global-status-banner" role="alert" hidden></div>
+      <main class="app-main" id="app-root" tabindex="-1">
+        <div class="loading-state">Loading IntelliLearn…</div>
+      </main>
+    </div>
+  </div>
+
+  <div id="live-polite" class="visually-hidden" aria-live="polite"></div>
+  <div id="live-assertive" class="visually-hidden" role="alert"></div>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <div id="modal-root" class="modal-backdrop" hidden></div>
+
+  <script type="module" src="./js/router.js"></script>
+</body>
+</html>

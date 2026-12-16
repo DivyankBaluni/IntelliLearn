@@ -32,19 +32,34 @@
 | `docs/11_DECISIONS_AND_RISKS.md` | Approved decisions, remaining open decisions, assumptions, risks, consistency review, handoff |
 | `AGENTS.md` | Mandatory coding-agent operating rules and stop conditions |
 
-## Quick start (once implemented; full detail in `docs/10_DEV_GUIDE.md`)
+## Quick start (full detail in `docs/10_DEV_GUIDE.md`)
 
 Prerequisites: Python 3.12.x, native PostgreSQL 15+, Git.
 
+### 1. First-time setup
 ```powershell
-python -m venv .venv ; .\.venv\Scripts\Activate.ps1
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
 pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 copy .env.example .env            # then edit .env (never commit it)
 alembic -c backend/alembic.ini upgrade head
-cd backend ; uvicorn app.main:app --host 127.0.0.1 --port 8000     # one worker only
 ```
-Open `http://127.0.0.1:8000/` (frontend) or `http://127.0.0.1:8000/docs-api` (Swagger).
+
+### 2. Starting the backend (and frontend)
+1. Open PowerShell at the repository root and activate the virtual environment:
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   ```
+2. Ensure PostgreSQL 15+ is running and `.env` is configured.
+3. Move into `backend/` and start Uvicorn (single worker only):
+   ```powershell
+   cd backend
+   uvicorn app.main:app --host 127.0.0.1 --port 8000
+   ```
+   *(If port `8000` is already in use—for example in a separate worktree—use `--port 8001`.)*
+
+Open `http://127.0.0.1:8000/` (frontend, when `SERVE_FRONTEND=true`) or `http://127.0.0.1:8000/docs-api` (Swagger).
 
 ## For the coding agent (Google Antigravity)
 Read `AGENTS.md` first, then `docs/11_DECISIONS_AND_RISKS.md` and `docs/09_ROADMAP_AND_TASKS.md`. D-02, D-03, D-09 and D-12 are approved. Only D-01 (real LLM provider), D-05 (dataset strategy) and D-10 (optional early ML work) remain open.

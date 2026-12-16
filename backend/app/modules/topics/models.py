@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -20,10 +21,12 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.core.enums import TopicClassificationStatus, TopicComplexity, enum_values
 
 if TYPE_CHECKING:
     from app.modules.courses.models import Course
@@ -51,6 +54,31 @@ class Topic(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    complexity: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'medium'"))
+    importance_score: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default=text("0.5")
+    )
+    estimated_minutes: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("45")
+    )
+    classification_confidence: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default=text("1.0")
+    )
+    classification_status: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'manual'")
+    )
+    key_concepts: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    source_pages: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    material_exam_evidence: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    external_exam_evidence: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -70,6 +98,26 @@ class Topic(Base):
             name="fk_topics_parent_same_course",
         ),
         CheckConstraint("parent_topic_id <> id", name="ck_topics_not_self_parent"),
+        CheckConstraint(
+            f"complexity IN {enum_values(TopicComplexity)}",
+            name="ck_topics_complexity",
+        ),
+        CheckConstraint(
+            f"classification_status IN {enum_values(TopicClassificationStatus)}",
+            name="ck_topics_classification_status",
+        ),
+        CheckConstraint(
+            "importance_score >= 0.0 AND importance_score <= 1.0",
+            name="ck_topics_importance_range",
+        ),
+        CheckConstraint(
+            "classification_confidence >= 0.0 AND classification_confidence <= 1.0",
+            name="ck_topics_confidence_range",
+        ),
+        CheckConstraint(
+            "estimated_minutes BETWEEN 5 AND 600",
+            name="ck_topics_est_minutes",
+        ),
         Index(
             "ux_topics_sibling_title",
             course_id,

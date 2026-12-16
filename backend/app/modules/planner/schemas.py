@@ -18,6 +18,9 @@ class StudyPlanCreate(BaseModel):
     daily_minutes: int = Field(default=60, ge=15, le=480)
     study_weekdays: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4])
     topic_ids: list[uuid.UUID] | None = None
+    topic_priorities: dict[uuid.UUID, int] | None = None
+    topic_difficulties: dict[uuid.UUID, Literal["easy", "medium", "hard"]] | None = None
+    exam_date: date | None = None
     use_llm_wording: bool = False
     today: date | None = None
 

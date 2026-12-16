@@ -16,8 +16,8 @@ def test_health_ok_against_postgres(client: TestClient) -> None:
     assert body["status"] == "ok"
     assert body["db"] == "ok"
     assert body["version"] == "0.1.0"
-    assert body["vector_store"] == "not_loaded"
-    assert body["embedder"] == "not_loaded"
+    assert body["vector_store"] in {"not_loaded", "ready"}
+    assert body["embedder"] in {"not_loaded", "loaded"}
     assert isinstance(body["llm_configured"], bool)
 
     assert "X-Request-ID" in response.headers

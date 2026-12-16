@@ -26,6 +26,7 @@ from app.modules.analytics.schemas import (
     WeakTopicOut,
 )
 from app.modules.courses.models import Course
+from app.modules.materials.models import DocumentChunk, Material
 from app.modules.quizzes.models import AttemptAnswer, Question, Quiz, QuizAttempt
 from app.modules.topics.models import Topic
 from app.modules.users.models import User
@@ -150,7 +151,7 @@ def get_topics_analytics(
     """Return per-topic mastery and classification (AN-2)."""
     _require_owned_course(db, current_user, course_id)
 
-    topics = (
+    topics = list(
         db.execute(
             select(Topic)
             .where(Topic.course_id == course_id)
@@ -170,6 +171,23 @@ def get_topics_analytics(
         .scalars()
         .all()
     }
+    used_material_tids = {
+        *(
+            db.execute(select(Material.topic_id).where(Material.course_id == course_id))
+            .scalars()
+            .all()
+        ),
+        *(
+            db.execute(
+                select(DocumentChunk.topic_id).where(
+                    DocumentChunk.course_id == course_id, DocumentChunk.topic_id.is_not(None)
+                )
+            )
+            .scalars()
+            .all()
+        ),
+    }
+    has_non_default = any(not t.is_default for t in topics)
 
     prior_default = round(
         settings.mastery_prior_alpha / (settings.mastery_prior_alpha + settings.mastery_prior_beta),
@@ -178,6 +196,14 @@ def get_topics_analytics(
     out: list[TopicAnalyticsOut] = []
     for topic in topics:
         tm = mastery_by_topic.get(topic.id)
+        if (
+            has_non_default
+            and topic.is_default
+            and topic.title.strip().lower() == "general"
+            and tm is None
+            and topic.id not in used_material_tids
+        ):
+            continue
         if tm is None:
             out.append(
                 TopicAnalyticsOut(
@@ -250,6 +276,11 @@ def get_history(
         .order_by(QuizAttempt.submitted_at.asc(), AttemptAnswer.answered_at.asc())
     )
     if topic_id is not None:
+        topic_exists = db.execute(
+            select(Topic.id).where(Topic.id == topic_id, Topic.course_id == course_id)
+        ).scalar_one_or_none()
+        if topic_exists is None:
+            raise NotFoundError("Topic not found.", code="topic_not_found")
         stmt = stmt.where(Question.topic_id == topic_id)
 
     rows = db.execute(stmt).all()

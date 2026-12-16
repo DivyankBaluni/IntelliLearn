@@ -244,7 +244,7 @@ RecommendationOut: `{ id, topic_id, topic_title, material_id?, material_title?, 
 
 | ID | Method | Path | Purpose | Success | Errors |
 |---|---|---|---|---|---|
-| PLN-1 | POST | `/courses/{course_id}/study-plans` | Generate plan. Body `{title?, start_date, end_date, daily_minutes (15-480), study_weekdays [0-6] (0=Mon), topic_ids?, use_llm_wording (default false), today (YYYY-MM-DD, client local date)}` | 201 PlanOut with tasks | 404, 409 `active_plan_exists` (details `{plan_id}`), 422 `invalid_window` / `no_study_days`, 409 `nothing_to_plan` |
+| PLN-1 | POST | `/courses/{course_id}/study-plans` | Generate plan. Body `{title?, start_date, end_date, daily_minutes (15-480), study_weekdays [0-6] (0=Mon), topic_ids?, topic_priorities? ({topic_id: 1..3}), topic_difficulties? ({topic_id: easy|medium|hard}), exam_date? (YYYY-MM-DD), use_llm_wording (default false), today (YYYY-MM-DD, client local date)}` | 201 PlanOut with tasks | 404, 409 `active_plan_exists` (details `{plan_id}`), 422 `invalid_window` / `invalid_exam_date` / `no_study_days`, 409 `nothing_to_plan` |
 | PLN-2 | GET | `/courses/{course_id}/study-plans` | List own plans | 200 page | 404 |
 | PLN-3 | GET | `/study-plans/{plan_id}` | Plan + tasks (ordered by date, position) + `progress{completed,total}` | 200 | 404 |
 | PLN-4 | PATCH | `/study-plans/{plan_id}` | Update `title`, `status` (`archived|completed`) | 200 | 404, 422 |

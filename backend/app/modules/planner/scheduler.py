@@ -20,6 +20,8 @@ class TopicScheduleCandidate:
     has_ready_material: bool
     first_material_id: uuid.UUID | None
     prerequisite_ids: tuple[uuid.UUID, ...]
+    priority: int = 2
+    difficulty: str = "medium"
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,10 @@ def collect_study_days(
     return days
 
 
+_DIFFICULTY_RANK = {"easy": 1, "medium": 2, "hard": 3}
+_DIFFICULTY_MIN_DELTA = {"easy": -5, "medium": 0, "hard": 10}
+
+
 def build_schedule(
     candidates: list[TopicScheduleCandidate],
     *,
@@ -60,8 +66,9 @@ def build_schedule(
     daily_minutes: int,
     weak_threshold: float = 0.60,
     strong_threshold: float = 0.80,
+    exam_date: date | None = None,
 ) -> list[ScheduledTaskSpec]:
-    """Order topics (prerequisites first, weakest first) and pack tasks into study_days."""
+    """Order topics (prerequisites first, priority & weakest first) and pack into study_days."""
     if not candidates or not study_days:
         return []
 
@@ -69,10 +76,16 @@ def build_schedule(
     ordered: list[TopicScheduleCandidate] = []
     visited: set[uuid.UUID] = set()
 
-    # Sort base candidates by lowest mastery first, unassessed prioritized
+    # Sort base candidates by explicit priority (high first), unassessed/weakest mastery, difficulty
     sorted_base = sorted(
         candidates,
-        key=lambda c: (0 if c.attempts_count == 0 else 1, c.mastery_score, c.title),
+        key=lambda c: (
+            -max(1, min(3, c.priority)),
+            0 if c.attempts_count == 0 else 1,
+            c.mastery_score,
+            -_DIFFICULTY_RANK.get(c.difficulty, 2),
+            c.title,
+        ),
     )
 
     def visit(tid: uuid.UUID) -> None:
@@ -89,62 +102,79 @@ def build_schedule(
 
     task_templates: list[tuple[TopicScheduleCandidate, TaskType, int, str, str]] = []
     for cand in ordered:
+        diff_delta = _DIFFICULTY_MIN_DELTA.get(cand.difficulty, 0)
         if cand.attempts_count == 0 or cand.mastery_score < weak_threshold:
             if cand.has_ready_material:
-                read_mins = min(40, daily_minutes)
+                read_mins = max(10, min(daily_minutes, 40 + diff_delta))
                 task_templates.append(
                     (
                         cand,
                         TaskType.REVIEW if cand.attempts_count > 0 else TaskType.READ,
-                        max(15, read_mins),
+                        read_mins,
                         f"Study {cand.title}",
-                        f"Review core concepts and examples in {cand.title}.",
+                        f"Review core concepts and examples in {cand.title} ({cand.difficulty}).",
                     )
                 )
-            quiz_mins = min(25, daily_minutes)
+            quiz_mins = max(10, min(daily_minutes, 25 + diff_delta))
             task_templates.append(
                 (
                     cand,
                     TaskType.QUIZ,
-                    max(15, quiz_mins),
+                    quiz_mins,
                     f"Practice Quiz: {cand.title}",
                     f"Complete a targeted quiz on {cand.title} to measure mastery.",
                 )
             )
         elif cand.mastery_score < strong_threshold:
-            quiz_mins = min(20, daily_minutes)
+            quiz_mins = max(10, min(daily_minutes, 20 + diff_delta))
             task_templates.append(
                 (
                     cand,
                     TaskType.QUIZ,
-                    max(15, quiz_mins),
+                    quiz_mins,
                     f"Reinforce {cand.title}",
                     f"Take a practice quiz on {cand.title} to reach strong mastery.",
                 )
             )
         else:
-            rev_mins = min(15, daily_minutes)
+            rev_mins = max(10, min(daily_minutes, 15 + max(0, diff_delta)))
             task_templates.append(
                 (
                     cand,
                     TaskType.REVIEW,
-                    max(10, rev_mins),
+                    rev_mins,
                     f"Quick Review: {cand.title}",
                     f"Spaced recap of key points in {cand.title}.",
                 )
             )
 
+    # Deduplicate templates by (topic_id, task_type, title)
+    seen_templates: set[tuple[uuid.UUID, TaskType, str]] = set()
+    unique_templates: list[tuple[TopicScheduleCandidate, TaskType, int, str, str]] = []
+    for item in task_templates:
+        key = (item[0].topic_id, item[1], item[3])
+        if key not in seen_templates:
+            seen_templates.add(key)
+            unique_templates.append(item)
+
+    active_days = study_days
+    if exam_date is not None:
+        pre_exam = [d for d in study_days if d <= exam_date]
+        if pre_exam:
+            active_days = pre_exam
+
     scheduled: list[ScheduledTaskSpec] = []
-    day_used: dict[date, int] = dict.fromkeys(study_days, 0)
-    day_pos: dict[date, int] = dict.fromkeys(study_days, 0)
+    day_used: dict[date, int] = dict.fromkeys(active_days, 0)
+    day_pos: dict[date, int] = dict.fromkeys(active_days, 0)
     day_idx = 0
 
-    for cand, t_type, est_mins, title, desc in task_templates:
-        # Advance to a day with remaining budget, or wrap round-robin if all days are full
+    for cand, t_type, est_mins, title, desc in unique_templates:
+        # Spread chronologically across active_days with remaining budget,
+        # or wrap round-robin if all days are full.
         placed = False
-        for offset in range(len(study_days)):
-            idx = (day_idx + offset) % len(study_days)
-            d = study_days[idx]
+        for offset in range(len(active_days)):
+            idx = (day_idx + offset) % len(active_days)
+            d = active_days[idx]
             if day_used[d] + est_mins <= daily_minutes:
                 day_used[d] += est_mins
                 scheduled.append(
@@ -160,11 +190,11 @@ def build_schedule(
                     )
                 )
                 day_pos[d] += 1
-                day_idx = idx
+                day_idx = (idx + 1) % len(active_days)
                 placed = True
                 break
         if not placed:
-            d = study_days[day_idx % len(study_days)]
+            d = active_days[day_idx % len(active_days)]
             day_used[d] += est_mins
             scheduled.append(
                 ScheduledTaskSpec(
@@ -179,6 +209,34 @@ def build_schedule(
                 )
             )
             day_pos[d] += 1
-            day_idx = (day_idx + 1) % len(study_days)
+            day_idx = (day_idx + 1) % len(active_days)
+
+    if exam_date is not None and active_days:
+        rev_day = active_days[-1]
+        existing_rev_topics = {
+            s.topic_id
+            for s in scheduled
+            if s.due_date == rev_day and s.task_type == TaskType.REVIEW
+        }
+        for cand in ordered:
+            if (
+                cand.priority >= 2
+                and cand.topic_id not in existing_rev_topics
+                and (cand.attempts_count == 0 or cand.mastery_score < strong_threshold)
+            ):
+                scheduled.append(
+                    ScheduledTaskSpec(
+                        topic_id=cand.topic_id,
+                        material_id=cand.first_material_id,
+                        title=f"Pre-exam Revision: {cand.title}",
+                        description=f"Final revision for {cand.title} before exam on {exam_date}.",
+                        task_type=TaskType.REVIEW,
+                        due_date=rev_day,
+                        estimated_minutes=max(15, min(daily_minutes, 20)),
+                        position=day_pos[rev_day],
+                    )
+                )
+                day_pos[rev_day] += 1
+                existing_rev_topics.add(cand.topic_id)
 
     return scheduled

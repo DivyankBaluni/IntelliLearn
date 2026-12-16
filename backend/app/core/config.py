@@ -35,13 +35,25 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8000, ge=1, le=65535)
 
     # Auth
-    auth_mode: Literal["single_user", "jwt"] = "single_user"
+    auth_mode: Literal["single_user", "jwt"] = "jwt"
     single_user_email: str = "student@intellilearn.local"
     single_user_name: str = "Student"
+    allow_registration: bool = True
+    email_verification_required: bool = True
+    email_verification_ttl_hours: int = Field(default=24, ge=1, le=168)
+    password_reset_ttl_minutes: int = Field(default=30, ge=5, le=1440)
     jwt_secret_key: SecretStr = SecretStr(_JWT_PLACEHOLDER)
     jwt_access_ttl_minutes: int = Field(default=15, ge=1, le=1440)
     jwt_refresh_ttl_days: int = Field(default=7, ge=1, le=90)
     cookie_secure: bool = False
+
+    # Email delivery (optional SMTP; dev/test uses safe local outbox)
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str | None = None
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from_email: str = "noreply@intellilearn.local"
+    frontend_base_url: str = "http://127.0.0.1:8000"
 
     # Database
     database_url: str = "postgresql+psycopg://intellilearn:CHANGE_ME@localhost:5432/intellilearn"

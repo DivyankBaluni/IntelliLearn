@@ -42,6 +42,7 @@ class MaterialOut(BaseModel):
     error_message: str | None
     chunk_count: int
     embedding_model: str | None
+    classification_summary: dict[str, object] = Field(default_factory=dict)
     created_at: datetime
     processed_at: datetime | None
 

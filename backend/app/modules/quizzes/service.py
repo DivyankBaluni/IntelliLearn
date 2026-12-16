@@ -37,7 +37,7 @@ from app.core.events import record_event
 from app.core.logging import get_logger
 from app.core.pagination import PageOut
 from app.modules.courses.models import Course
-from app.modules.materials.models import Material
+from app.modules.materials.models import DocumentChunk, Material
 from app.modules.quizzes.models import AttemptAnswer, Question, Quiz, QuizAttempt
 from app.modules.quizzes.schemas import (
     AttemptResultOut,
@@ -135,7 +135,31 @@ def create_quiz_job(
             )
         )
         if payload.topic_id is not None:
-            ready_stmt = ready_stmt.where(Material.topic_id == payload.topic_id)
+            source_mids = []
+            topic_row = db.get(Topic, payload.topic_id)
+            if topic_row is not None and topic_row.course_id == course_id:
+                for entry in topic_row.source_pages or []:
+                    raw_mid = entry.get("material_id")
+                    if raw_mid:
+                        try:
+                            source_mids.append(uuid.UUID(str(raw_mid)))
+                        except ValueError:
+                            continue
+            cond = (DocumentChunk.topic_id == payload.topic_id) | (
+                DocumentChunk.topic_id.is_(None) & (Material.topic_id == payload.topic_id)
+            )
+            if source_mids:
+                cond = cond | Material.id.in_(source_mids)
+            ready_stmt = (
+                select(func.count(func.distinct(Material.id)))
+                .select_from(Material)
+                .outerjoin(DocumentChunk, DocumentChunk.material_id == Material.id)
+                .where(
+                    Material.course_id == course_id,
+                    Material.status == MaterialStatus.READY.value,
+                    cond,
+                )
+            )
         if int(db.execute(ready_stmt).scalar_one() or 0) == 0:
             raise ConflictError(
                 "Upload and process at least one material before generating a quiz.",
@@ -161,6 +185,7 @@ def create_quiz_job(
         generation_params={
             "topic_id": str(payload.topic_id) if payload.topic_id else None,
             "material_ids": [str(mid) for mid in (payload.material_ids or [])],
+            "allow_general_knowledge": bool(payload.allow_general_knowledge),
         },
     )
     db.add(quiz)
@@ -232,6 +257,7 @@ def _run_quiz_generation_with_factory(
                     difficulty=QuizDifficulty(quiz.difficulty),
                     topic_id=quiz.topic_id,
                     material_ids=material_ids,
+                    allow_general_knowledge=bool(raw_params.get("allow_general_knowledge", False)),
                 ),
             )
         except QuizGenerationError as exc:

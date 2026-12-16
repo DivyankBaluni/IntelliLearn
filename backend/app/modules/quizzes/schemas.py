@@ -16,6 +16,7 @@ class QuizCreate(BaseModel):
     num_questions: int = Field(default=5, ge=1, le=20)
     difficulty: QuizDifficulty = QuizDifficulty.MIXED
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    allow_general_knowledge: bool = False
 
 
 class QuizOut(BaseModel):

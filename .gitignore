@@ -26,8 +26,12 @@ backend/data/
 *.tmp
 tmp/
 
-# Node / frontend tooling
+# Node / frontend tooling & Playwright generated artifacts
 node_modules/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/playwright/.cache/
 
 # IDE, OS, and local agent tooling
 .vscode/

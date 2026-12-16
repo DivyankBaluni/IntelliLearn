@@ -34,8 +34,7 @@ def _seed_course_with_ready_material(
     *,
     title: str = "OS",
 ) -> tuple[Course, Topic, Material]:
-    user = db.execute(select(User)).scalars().first()
-    assert user is not None
+    user = db.execute(select(User).where(User.email == cfg.single_user_email)).scalar_one()
     course = Course(owner_id=user.id, title=f"{title}-{uuid.uuid4()}")
     db.add(course)
     db.flush()
@@ -253,7 +252,8 @@ def test_study_partner_crud_grounded_not_covered_general_and_errors(
         events_cnt = (
             db_tx.execute(
                 select(LearningEvent).where(
-                    LearningEvent.event_type == EventType.QUESTION_ASKED.value
+                    LearningEvent.course_id == course.id,
+                    LearningEvent.event_type == EventType.QUESTION_ASKED.value,
                 )
             )
             .scalars()

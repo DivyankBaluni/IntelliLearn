@@ -55,7 +55,27 @@ export function openModal({ title, content, wide = false }) {
   root.hidden = false;
 
   activeKeyHandler = (evt) => {
-    if (evt.key === "Escape") closeModal();
+    if (evt.key === "Escape") {
+      closeModal();
+      return;
+    }
+    if (evt.key === "Tab") {
+      const focusable = Array.from(
+        dialog.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (evt.shiftKey && document.activeElement === first) {
+        evt.preventDefault();
+        last.focus();
+      } else if (!evt.shiftKey && document.activeElement === last) {
+        evt.preventDefault();
+        first.focus();
+      }
+    }
   };
   document.addEventListener("keydown", activeKeyHandler);
 }

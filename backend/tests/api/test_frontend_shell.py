@@ -17,12 +17,14 @@ def test_frontend_shell_served_with_csp_and_no_innerhtml(test_settings: Settings
         res = client.get("/")
         assert res.status_code == 200
         assert "text/html" in res.headers["content-type"]
+        assert res.headers.get("Cache-Control") == "no-cache"
         assert "Content-Security-Policy" in res.headers
         assert "script-src 'self'" in res.headers["Content-Security-Policy"]
         assert "IntelliLearn" in res.text
 
         cfg_res = client.get("/js/config.js")
         assert cfg_res.status_code == 200
+        assert cfg_res.headers.get("Cache-Control") == "no-cache"
         assert "API_BASE_URL" in cfg_res.text
 
         assert client.get("/css/tokens.css").status_code == 200

@@ -19,6 +19,7 @@ def test_settings() -> Settings:
     return base.model_copy(
         update={
             "environment": "test",
+            "auth_mode": "single_user",
             "database_url": base.test_database_url,
             "llm_provider": "fake",
         }

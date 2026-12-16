@@ -13,7 +13,7 @@ from app.ai.workflows.quiz_generation import (
     QuizGenerationWorkflow,
 )
 from app.core.config import Settings
-from app.core.enums import MaterialStatus, QuizDifficulty, QuizErrorCode
+from app.core.enums import MaterialStatus, QuestionDifficulty, QuizDifficulty, QuizErrorCode
 from app.modules.courses.models import Course
 from app.modules.materials.models import DocumentChunk, Material
 from app.modules.topics.models import Topic
@@ -157,3 +157,116 @@ def test_quiz_generation_fails_when_insufficient_valid_questions(
     with pytest.raises(QuizGenerationError) as exc_info:
         wf.run(db_tx, QuizGenerationInput(course_id=course.id, requested_count=2, seed=7))
     assert exc_info.value.code == QuizErrorCode.INSUFFICIENT_VALID_QUESTIONS
+
+
+def test_quiz_generation_rejects_ungrounded_and_insufficient_material_for_real_provider(
+    db_tx: Session, test_settings: Settings
+) -> None:
+    course, _, _ = _seed_ready_course(db_tx)
+    provider = FakeLLMProvider()
+    provider.name = "groq"
+
+    # Sparse material (12 words) asking for 5 questions fails sufficiency check before LLM call
+    wf = QuizGenerationWorkflow(provider=provider, settings=test_settings)
+    with pytest.raises(QuizGenerationError) as exc_info:
+        wf.run(db_tx, QuizGenerationInput(course_id=course.id, requested_count=5, seed=7))
+    assert exc_info.value.code == QuizErrorCode.INSUFFICIENT_VALID_QUESTIONS
+    assert provider.calls == []
+
+    # Off-material question (no content overlap with cited chunk) is rejected for real providers
+    ungrounded_batch = {
+        "questions": [
+            {
+                "question_text": "Which planet is closest to the Sun?",
+                "options": ["Mercury", "Venus", "Earth", "Mars"],
+                "correct_index": 0,
+                "explanation": "Astronomy fact.",
+                "difficulty": "easy",
+                "source_labels": ["S1"],
+            }
+        ]
+    }
+    provider.script([ungrounded_batch, ungrounded_batch, ungrounded_batch])
+    with pytest.raises(QuizGenerationError) as exc_info2:
+        wf.run(db_tx, QuizGenerationInput(course_id=course.id, requested_count=1, seed=7))
+    assert exc_info2.value.code == QuizErrorCode.INSUFFICIENT_VALID_QUESTIONS
+
+
+def test_quiz_generation_respects_general_knowledge_flag_and_difficulty(
+    db_tx: Session, test_settings: Settings
+) -> None:
+    course, _, chunk = _seed_ready_course(db_tx)
+    chunk.content = (
+        "Paging divides virtual memory into fixed-size pages and frames for address translation."
+    )
+    chunk.word_count = 20
+    db_tx.flush()
+
+    provider = FakeLLMProvider()
+    provider.name = "groq"
+
+    # Non-mixed difficulty rejects mismatched difficulty on early round, accepts on retry
+    wrong_diff = {
+        "questions": [
+            {
+                "question_text": "What does paging divide virtual memory into?",
+                "options": ["Pages and frames", "Segments", "Tracks", "Cylinders"],
+                "correct_index": 0,
+                "explanation": "Paging divides virtual memory into pages and frames [S1].",
+                "difficulty": "easy",
+                "source_labels": ["S1"],
+            }
+        ]
+    }
+    right_diff = {
+        "questions": [
+            {
+                "question_text": (
+                    "Why does paging split virtual memory into fixed-size pages and frames?"
+                ),
+                "options": [
+                    "To map virtual pages to physical frames",
+                    "To sort disks",
+                    "To compile C",
+                    "To schedule threads",
+                ],
+                "correct_index": 0,
+                "explanation": (
+                    "Paging divides virtual memory into fixed-size pages and frames [S1]."
+                ),
+                "difficulty": "hard",
+                "source_labels": ["S1"],
+            }
+        ]
+    }
+    provider.script([wrong_diff, right_diff])
+    wf = QuizGenerationWorkflow(provider=provider, settings=test_settings)
+    res_strict = wf.run(
+        db_tx,
+        QuizGenerationInput(
+            course_id=course.id,
+            requested_count=1,
+            difficulty=QuizDifficulty.HARD,
+            allow_general_knowledge=False,
+            seed=11,
+        ),
+    )
+    assert len(res_strict.questions) == 1
+    assert res_strict.questions[0].difficulty == QuestionDifficulty.HARD
+    assert "STRICT SOURCE-ONLY" in provider.calls[0]["messages"][0].content
+
+    # When allow_general_knowledge=True, prompt enables coverage-gap fallback only
+    provider.calls.clear()
+    provider.script([right_diff])
+    res_fallback = wf.run(
+        db_tx,
+        QuizGenerationInput(
+            course_id=course.id,
+            requested_count=1,
+            difficulty=QuizDifficulty.HARD,
+            allow_general_knowledge=True,
+            seed=11,
+        ),
+    )
+    assert len(res_fallback.questions) == 1
+    assert "COVERAGE-GAP FALLBACK ENABLED" in provider.calls[0]["messages"][0].content

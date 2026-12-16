@@ -9,6 +9,11 @@ class UserRole(StrEnum):
     ADMIN = "admin"
 
 
+class AuthTokenPurpose(StrEnum):
+    EMAIL_VERIFICATION = "email_verification"
+    PASSWORD_RESET = "password_reset"  # noqa: S105
+
+
 class EnrollmentRole(StrEnum):
     OWNER = "owner"
     STUDENT = "student"
@@ -35,8 +40,22 @@ class MaterialStatus(StrEnum):
 class ProcessingStage(StrEnum):
     EXTRACTING = "extracting"
     CHUNKING = "chunking"
+    CLASSIFYING = "classifying"
     EMBEDDING = "embedding"
     INDEXING = "indexing"
+
+
+class TopicComplexity(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class TopicClassificationStatus(StrEnum):
+    AUTO_CONFIRMED = "auto_confirmed"
+    NEEDS_REVIEW = "needs_review"
+    USER_CONFIRMED = "user_confirmed"
+    MANUAL = "manual"
 
 
 class MaterialErrorCode(StrEnum):
@@ -154,6 +173,19 @@ class TaskStatus(StrEnum):
 class TaskOrigin(StrEnum):
     GENERATED = "generated"
     MANUAL = "manual"
+
+
+class AvailabilityExceptionKind(StrEnum):
+    FREE_BLOCK = "free_block"
+    BUSY_BLOCK = "busy_block"
+    UNAVAILABLE_DAY = "unavailable_day"
+
+
+class GlobalSessionType(StrEnum):
+    LEARNING = "learning"
+    PRACTICE = "practice"
+    REVISION = "revision"
+    ASSESSMENT = "assessment"
 
 
 class Estimator(StrEnum):

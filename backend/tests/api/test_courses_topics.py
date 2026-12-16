@@ -1,5 +1,6 @@
 """T-106 CRS-1..6, TOP-1..6, and AC-LMS-1..3 API tests."""
 
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
@@ -31,9 +32,10 @@ def test_course_crud_general_topic_and_storage_cleanup(
     cfg = test_settings.model_copy(update={"data_dir": tmp_path})
     with _make_client(cfg, db_tx) as client:
         # CRS-1: Create course
+        os_title = f"Operating Systems {uuid.uuid4().hex[:6]}"
         r = client.post(
             "/api/v1/courses",
-            json={"title": "Operating Systems", "code": "CSC301"},
+            json={"title": os_title, "code": "CSC301"},
             headers=_WEB_HEADERS,
         )
         assert r.status_code == 201
@@ -44,7 +46,7 @@ def test_course_crud_general_topic_and_storage_cleanup(
         # AC-LMS-1: Duplicate title -> 409 duplicate_course
         dup = client.post(
             "/api/v1/courses",
-            json={"title": "Operating Systems"},
+            json={"title": os_title},
             headers=_WEB_HEADERS,
         )
         assert dup.status_code == 409
@@ -52,8 +54,8 @@ def test_course_crud_general_topic_and_storage_cleanup(
 
         # CRS-2: List
         listed = client.get("/api/v1/courses").json()
-        assert listed["total"] == 1
-        assert listed["items"][0]["id"] == cid
+        assert listed["total"] >= 1
+        assert any(item["id"] == cid for item in listed["items"])
 
         # CRS-3 & CRS-4: Get & Patch
         assert client.get(f"/api/v1/courses/{cid}").status_code == 200

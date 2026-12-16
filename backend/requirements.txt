@@ -27,4 +27,6 @@ slowapi==0.1.10
 structlog==26.1.0
 
 # Provider SDK: install only the one chosen in D-01 (google-genai | openai | anthropic)
-# Phase 8: argon2-cffi, pyjwt
+# Auth (Stage 1 / Phase 8)
+argon2-cffi==25.1.0
+pyjwt==2.15.1

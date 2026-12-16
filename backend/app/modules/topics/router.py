@@ -10,8 +10,10 @@ from app.core.db import get_db
 from app.core.security import get_current_user
 from app.modules.topics import service
 from app.modules.topics.schemas import (
+    ExamEvidenceRefreshOut,
     TopicCreate,
     TopicListOut,
+    TopicMergeIn,
     TopicOut,
     TopicPrerequisitesIn,
     TopicUpdate,
@@ -40,11 +42,18 @@ def create_topic(
 def list_topics(
     course_id: uuid.UUID,
     tree: bool = Query(default=False),
+    include_default: bool = Query(default=True),
     db: Session = Depends(get_db),  # noqa: B008
     current_user: User = Depends(get_current_user),  # noqa: B008
 ) -> TopicListOut:
     """List topics for a course, flat or nested (TOP-2)."""
-    return service.list_topics(db, current_user, course_id, tree=tree)
+    return service.list_topics(
+        db,
+        current_user,
+        course_id,
+        tree=tree,
+        include_default=include_default,
+    )
 
 
 @router.get("/topics/{topic_id}", response_model=TopicOut)
@@ -100,3 +109,24 @@ def get_prerequisites(
 ) -> TopicListOut:
     """List topic prerequisites (TOP-6)."""
     return service.get_prerequisites(db, current_user, topic_id)
+
+
+@router.post("/topics/{topic_id}/merge", response_model=TopicOut)
+def merge_topics(
+    topic_id: uuid.UUID,
+    payload: TopicMergeIn,
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+) -> TopicOut:
+    """Merge a duplicate topic into target `topic_id`."""
+    return service.merge_topics(db, current_user, topic_id, payload)
+
+
+@router.post("/courses/{course_id}/topics/exam-evidence", response_model=ExamEvidenceRefreshOut)
+def refresh_exam_evidence(
+    course_id: uuid.UUID,
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+) -> ExamEvidenceRefreshOut:
+    """Refresh Channel B external web-search exam evidence for course topics."""
+    return service.refresh_external_exam_evidence(db, current_user, course_id)

@@ -34,12 +34,13 @@ from app.rag.runtime import get_vector_store
 
 
 def get_owned_course(db: Session, user: User, course_id: uuid.UUID) -> Course:
-    """Return course if the user has an active enrollment; raise NotFoundError (404) otherwise."""
+    """Return owned course with active enrollment; raise NotFoundError (404) otherwise."""
     stmt = (
         select(Course)
         .join(Enrollment, Enrollment.course_id == Course.id)
         .where(
             Course.id == course_id,
+            Course.owner_id == user.id,
             Enrollment.user_id == user.id,
             Enrollment.status == EnrollmentStatus.ACTIVE.value,
         )
@@ -146,6 +147,7 @@ def list_courses(
 ) -> PageOut[CourseOut]:
     """List courses where the user has an active enrollment."""
     base_where = [
+        Course.owner_id == user.id,
         Enrollment.user_id == user.id,
         Enrollment.status == EnrollmentStatus.ACTIVE.value,
     ]

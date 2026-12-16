@@ -16,6 +16,7 @@ from app.core.config import Settings
 from app.core.enums import MaterialStatus
 from app.modules.courses.models import Course
 from app.modules.materials.models import DocumentChunk, Material
+from app.modules.topics.models import Topic
 from app.rag.embedder import Embedder
 from app.rag.vector_store import FaissVectorStore
 
@@ -167,6 +168,24 @@ class CourseRetriever:
         self._vector_store = vector_store
         self._settings = settings
 
+    def _topic_scoped_material_ids(
+        self, db: Session, course_id: uuid.UUID, topic_id: uuid.UUID | None
+    ) -> list[uuid.UUID]:
+        if topic_id is None:
+            return []
+        topic = db.get(Topic, topic_id)
+        if topic is None or topic.course_id != course_id:
+            return []
+        mids: set[uuid.UUID] = set()
+        for entry in topic.source_pages or []:
+            raw_mid = entry.get("material_id")
+            if raw_mid:
+                try:
+                    mids.add(uuid.UUID(str(raw_mid)))
+                except ValueError:
+                    continue
+        return list(mids)
+
     def retrieve(
         self,
         db: Session,
@@ -188,15 +207,22 @@ class CourseRetriever:
         effective_top_k = self._settings.retrieval_top_k if top_k is None else top_k
         candidates_k = self._settings.retrieval_candidates
         ready_materials_stmt = (
-            select(func.count())
+            select(func.count(func.distinct(Material.id)))
             .select_from(Material)
+            .outerjoin(DocumentChunk, DocumentChunk.material_id == Material.id)
             .where(
                 Material.course_id == course_id,
                 Material.status == MaterialStatus.READY.value,
             )
         )
         if topic_id is not None:
-            ready_materials_stmt = ready_materials_stmt.where(Material.topic_id == topic_id)
+            extra_mids = self._topic_scoped_material_ids(db, course_id, topic_id)
+            topic_cond = (DocumentChunk.topic_id == topic_id) | (
+                DocumentChunk.topic_id.is_(None) & (Material.topic_id == topic_id)
+            )
+            if extra_mids:
+                topic_cond = topic_cond | Material.id.in_(extra_mids)
+            ready_materials_stmt = ready_materials_stmt.where(topic_cond)
         ready_materials_in_scope = int(db.execute(ready_materials_stmt).scalar_one() or 0)
         single_material_scope = (
             material_ids is not None and len(material_ids) == 1
@@ -214,6 +240,7 @@ class CourseRetriever:
         if total_in_index == 0:
             return RetrievalResult(chunks=[], max_score=0.0, scope=scope_meta)
 
+        scoped_topic_mids = self._topic_scoped_material_ids(db, course_id, topic_id)
         query_vec = self._embedder.embed([query])
         hits = self._vector_store.search(course_key, query_vec, k=candidates_k)
         dense_matched = self._fetch_matching_rows(
@@ -221,6 +248,7 @@ class CourseRetriever:
             course_id=course_id,
             hits=hits,
             topic_id=topic_id,
+            scoped_topic_mids=scoped_topic_mids,
             material_ids=material_ids,
         )
 
@@ -238,6 +266,7 @@ class CourseRetriever:
                 course_id=course_id,
                 hits=hits,
                 topic_id=topic_id,
+                scoped_topic_mids=scoped_topic_mids,
                 material_ids=material_ids,
             )
 
@@ -247,6 +276,7 @@ class CourseRetriever:
             query=query,
             dense_matched=dense_matched,
             topic_id=topic_id,
+            scoped_topic_mids=scoped_topic_mids,
             material_ids=material_ids,
         )
 
@@ -300,6 +330,7 @@ class CourseRetriever:
         *,
         course_id: uuid.UUID,
         topic_id: uuid.UUID | None,
+        scoped_topic_mids: list[uuid.UUID] | None = None,
         material_ids: list[uuid.UUID] | None,
         vector_ids: list[int] | None = None,
     ) -> Any:
@@ -315,7 +346,12 @@ class CourseRetriever:
         if vector_ids is not None:
             stmt = stmt.where(DocumentChunk.vector_id.in_(vector_ids))
         if topic_id is not None:
-            stmt = stmt.where(Material.topic_id == topic_id)
+            cond = (DocumentChunk.topic_id == topic_id) | (
+                DocumentChunk.topic_id.is_(None) & (Material.topic_id == topic_id)
+            )
+            if scoped_topic_mids:
+                cond = cond | Material.id.in_(scoped_topic_mids)
+            stmt = stmt.where(cond)
         if material_ids:
             stmt = stmt.where(Material.id.in_(material_ids))
         return stmt
@@ -328,6 +364,7 @@ class CourseRetriever:
         query: str,
         dense_matched: list[tuple[DocumentChunk, Material, float]],
         topic_id: uuid.UUID | None,
+        scoped_topic_mids: list[uuid.UUID] | None = None,
         material_ids: list[uuid.UUID] | None,
     ) -> list[tuple[DocumentChunk, Material, float]]:
         query_terms = _tokenize_terms(query)
@@ -339,6 +376,7 @@ class CourseRetriever:
                 self._scoped_chunk_stmt(
                     course_id=course_id,
                     topic_id=topic_id,
+                    scoped_topic_mids=scoped_topic_mids,
                     material_ids=material_ids,
                 ).limit(_LEXICAL_ROW_CAP)
             ).all()
@@ -373,6 +411,7 @@ class CourseRetriever:
         course_id: uuid.UUID,
         hits: list[tuple[int, float]],
         topic_id: uuid.UUID | None,
+        scoped_topic_mids: list[uuid.UUID] | None = None,
         material_ids: list[uuid.UUID] | None,
     ) -> list[tuple[DocumentChunk, Material, float]]:
         if not hits:
@@ -383,6 +422,7 @@ class CourseRetriever:
         stmt = self._scoped_chunk_stmt(
             course_id=course_id,
             topic_id=topic_id,
+            scoped_topic_mids=scoped_topic_mids,
             material_ids=material_ids,
             vector_ids=vids,
         )

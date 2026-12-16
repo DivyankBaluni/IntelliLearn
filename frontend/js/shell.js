@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { icon, productMark } from "./icons.js";
 import { clearEl, el } from "./sanitize.js";
-import { getState, setState } from "./state.js";
+import { clearSessionState, getState, setState } from "./state.js";
 import { closeModal, openModal } from "./ui/modal.js";
 
 const SIDEBAR_KEY = "intellilearn.sidebar";
@@ -58,17 +58,27 @@ function setSidebarCollapsed(collapsed) {
   }
 }
 
-export function closeDrawer() {
+export function closeDrawer({ restoreFocus = false } = {}) {
+  const wasOpen = drawerOpen;
   drawerOpen = false;
   const sidebar = document.getElementById("app-sidebar");
   const backdrop = document.getElementById("shell-backdrop");
   const menuBtn = document.getElementById("topbar-menu-btn");
   if (sidebar) sidebar.classList.remove("is-open");
   if (backdrop) backdrop.hidden = true;
-  if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+  if (menuBtn) {
+    menuBtn.setAttribute("aria-expanded", "false");
+    if (restoreFocus && wasOpen) {
+      menuBtn.focus();
+    }
+  }
 }
 
 function openDrawer() {
+  if (window.matchMedia("(min-width: 1024px)").matches) {
+    closeDrawer();
+    return;
+  }
   drawerOpen = true;
   const sidebar = document.getElementById("app-sidebar");
   const backdrop = document.getElementById("shell-backdrop");
@@ -85,21 +95,56 @@ function subjectMonogram(subject) {
   return (subject.title || "S").trim().slice(0, 2).toUpperCase();
 }
 
+async function signOutCurrentSession() {
+  closeModal();
+  const existingPop = document.getElementById("prefs-popover");
+  if (existingPop) existingPop.remove();
+  prefsOpen = false;
+  const shell = document.getElementById("app-shell");
+  if (shell) shell.classList.add("is-auth-screen");
+  const sidebar = document.getElementById("app-sidebar");
+  if (sidebar) {
+    sidebar.hidden = true;
+    clearEl(sidebar);
+  }
+  const topbar = document.getElementById("app-topbar");
+  if (topbar) {
+    topbar.hidden = true;
+    clearEl(topbar);
+  }
+  const root = document.getElementById("app-root");
+  if (root) {
+    clearEl(root);
+  }
+  clearSessionState();
+  setState({ signedOutInTab: true });
+  try {
+    await api.logout();
+  } catch {
+    /* ignore */
+  }
+  if (window.location.hash === "#/login") {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else {
+    window.location.replace("#/login");
+  }
+}
+
 function openPrivacyDialog(health) {
   const providerNote = health?.llm_configured
     ? "Questions and short retrieved excerpts from your uploaded PDFs are sent to the configured Groq AI provider only when you ask a Study Partner question."
     : "No external AI provider is currently configured; uploaded PDFs stay on this machine.";
+  const { user, authMode } = getState();
+  const workspaceNote = authMode === "jwt" && user
+    ? `Signed in as ${user.display_name} (${user.email}). Your subjects, uploaded PDFs, vector indexes, quizzes, recommendations, and study calendar are isolated to your account.`
+    : "IntelliLearn is running in single-user local workspace mode. Your uploaded PDFs, extracted chunks, and search indexes are stored locally on this machine.";
 
   openModal({
-    title: "Your data & privacy",
+    title: "Account & Privacy",
     content: el(
       "div",
       { className: "stack-sm" },
-      el(
-        "p",
-        {},
-        "IntelliLearn is a single-user local study workspace. Your uploaded PDFs, extracted chunks, and search indexes are stored locally on this machine.",
-      ),
+      el("p", {}, workspaceNote),
       el("p", {}, providerNote),
       el(
         "p",
@@ -115,7 +160,7 @@ function openPrivacyDialog(health) {
   });
 }
 
-function renderPreferencesPopover(anchorBtn, health) {
+function renderPreferencesPopover(anchorBtn, health, placement = "sidebar") {
   const existing = document.getElementById("prefs-popover");
   if (existing) {
     existing.remove();
@@ -127,6 +172,7 @@ function renderPreferencesPopover(anchorBtn, health) {
   prefsOpen = true;
   anchorBtn.setAttribute("aria-expanded", "true");
   const currentTheme = getThemePreference();
+  const { user, authMode } = getState();
   const statusText = health
     ? `v${health.version} · ${health.status === "ok" ? "System ok" : "System degraded"}`
     : "Status unavailable";
@@ -142,14 +188,52 @@ function renderPreferencesPopover(anchorBtn, health) {
     return el("label", { className: "prefs-radio" }, radio, el("span", {}, labelText));
   };
 
+  const accountHeader = user
+    ? el(
+        "div",
+        { className: "prefs-account-header" },
+        el("span", { className: "account-avatar", "aria-hidden": "true" }, (user.display_name || "S").slice(0, 2).toUpperCase()),
+        el(
+          "div",
+          { className: "prefs-account-header__meta" },
+          el("strong", {}, user.display_name),
+          el("span", { className: "sp-source-item__meta" }, user.email || "Local workspace"),
+        ),
+      )
+    : null;
+
+  const signOutSection =
+    authMode === "jwt" && user
+      ? el(
+          "div",
+          { className: "account-menu__section" },
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn--danger btn--sm prefs-data-btn account-menu__signout-btn",
+              onClick: () => {
+                pop.remove();
+                prefsOpen = false;
+                signOutCurrentSession();
+              },
+            },
+            "Sign out",
+          ),
+        )
+      : null;
+
   const pop = el(
     "div",
     {
       id: "prefs-popover",
-      className: "prefs-popover",
+      className: `prefs-popover${placement === "topbar" ? " prefs-popover--topbar" : ""}`,
       role: "dialog",
-      "aria-label": "Preferences",
+      "aria-label": "Account menu",
     },
+    accountHeader,
+    signOutSection,
+    accountHeader ? el("hr", { className: "prefs-divider" }) : null,
     el("div", { className: "prefs-popover__section-label" }, "Theme"),
     el(
       "div",
@@ -171,7 +255,7 @@ function renderPreferencesPopover(anchorBtn, health) {
           openPrivacyDialog(health);
         },
       },
-      "Your data & privacy",
+      "Account & privacy",
     ),
     el("div", { className: "prefs-status text-muted" }, statusText),
   );
@@ -261,12 +345,35 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
   const backdrop = document.getElementById("shell-backdrop");
   if (!shell || !sidebar || !topbar) return;
 
+  shell.classList.remove("is-auth-screen");
+  sidebar.hidden = false;
+  topbar.hidden = false;
+
   const collapsed = isSidebarCollapsed();
   shell.classList.toggle("is-sidebar-collapsed", collapsed);
 
   if (backdrop && !backdrop.dataset.bound) {
     backdrop.dataset.bound = "1";
-    backdrop.addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", () => closeDrawer({ restoreFocus: true }));
+  }
+  if (!shell.dataset.drawerEventsBound) {
+    shell.dataset.drawerEventsBound = "1";
+    document.addEventListener("keydown", (evt) => {
+      if (evt.key === "Escape" && drawerOpen) {
+        closeDrawer({ restoreFocus: true });
+      }
+    });
+    const desktopMq = window.matchMedia("(min-width: 1024px)");
+    const onViewportChange = (evt) => {
+      if (evt.matches && drawerOpen) {
+        closeDrawer();
+      }
+    };
+    if (typeof desktopMq.addEventListener === "function") {
+      desktopMq.addEventListener("change", onViewportChange);
+    } else if (typeof desktopMq.addListener === "function") {
+      desktopMq.addListener(onViewportChange);
+    }
   }
 
   const { user, sidebarSubjects = [], health = null } = getState();
@@ -298,7 +405,9 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
       {
         href: "#/courses",
         className: "sidebar__brand",
-        onClick: closeDrawer,
+        title: "IntelliLearn",
+        "aria-label": "IntelliLearn home",
+        onClick: () => closeDrawer(),
       },
       productMark(20),
       el("span", { className: "sidebar__wordmark" }, "IntelliLearn"),
@@ -310,14 +419,27 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
     "a",
     {
       href: "#/courses",
-      className: `sidebar__link${!courseId ? " is-active" : ""}`,
-      "aria-current": !courseId ? "page" : null,
+      className: `sidebar__link${!courseId && section !== "timetable" ? " is-active" : ""}`,
+      "aria-current": !courseId && section !== "timetable" ? "page" : null,
       title: "My subjects",
       onClick: closeDrawer,
     },
     icon("subjects", 18),
     el("span", { className: "sidebar__label" }, "My subjects"),
     el("span", { className: "sidebar__count tabular-nums" }, String(sidebarSubjects.length)),
+  );
+
+  const timetableLink = el(
+    "a",
+    {
+      href: "#/timetable",
+      className: `sidebar__link${section === "timetable" ? " is-active" : ""}`,
+      "aria-current": section === "timetable" ? "page" : null,
+      title: "Study Timetable",
+      onClick: closeDrawer,
+    },
+    icon("calendar", 18),
+    el("span", { className: "sidebar__label" }, "Study Timetable"),
   );
 
   const subjectNavItems = [];
@@ -331,7 +453,6 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
           href: `#/courses/${subj.id}`,
           className: `sidebar__link sidebar__subject-link${isCurrent ? " is-active" : ""}`,
           "aria-current": isCurrent ? "page" : null,
-          "aria-label": subj.title,
           title: subj.title,
           onClick: closeDrawer,
         },
@@ -370,18 +491,29 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
       className: "sidebar__link sidebar__prefs-btn",
       "aria-haspopup": "dialog",
       "aria-expanded": prefsOpen ? "true" : "false",
-      title: "Preferences",
+      title: user ? `${user.display_name} · Account menu & Sign out` : "Preferences",
       onClick: (evt) => {
         evt.stopPropagation();
-        renderPreferencesPopover(prefsBtn, health);
+        renderPreferencesPopover(prefsBtn, health, "sidebar");
       },
     },
-    icon("preferences", 18),
-    el("span", { className: "sidebar__label" }, user ? user.display_name : "Preferences"),
+    user
+      ? el("span", { className: "account-avatar account-avatar--sm", "aria-hidden": "true" }, (user.display_name || "S").slice(0, 2).toUpperCase())
+      : icon("preferences", 18),
+    el(
+      "span",
+      { className: "sidebar__label sidebar__account-copy" },
+      el("span", {}, user ? user.display_name : "Preferences"),
+      user?.email && getState().authMode === "jwt"
+        ? el("span", { className: "sidebar__account-email" }, user.email)
+        : null,
+    ),
   );
 
   sidebar.appendChild(sidebarHeader);
-  sidebar.appendChild(el("nav", { className: "sidebar__nav", "aria-label": "Workspace" }, mySubjectsLink, subjectsGroup));
+  sidebar.appendChild(
+    el("nav", { className: "sidebar__nav", "aria-label": "Workspace" }, mySubjectsLink, timetableLink, subjectsGroup),
+  );
   sidebar.appendChild(el("div", { className: "sidebar__footer" }, prefsBtn));
 
   // ---- Topbar ----
@@ -402,7 +534,7 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
   const breadcrumbItems = [];
   if (!courseId) {
     breadcrumbItems.push(
-      el("span", { className: "breadcrumb__current", "aria-current": "page" }, "My subjects"),
+      el("span", { className: "breadcrumb__current", "aria-current": "page" }, sectionLabel || "My subjects"),
     );
   } else {
     breadcrumbItems.push(el("a", { href: "#/courses", className: "breadcrumb__link" }, "My subjects"));
@@ -431,11 +563,30 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
     }
   }
 
+  const topbarAccountBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn--sm topbar__account-btn",
+      "aria-haspopup": "dialog",
+      "aria-expanded": prefsOpen ? "true" : "false",
+      title: user ? `${user.display_name} · Account & Sign out` : "Account menu",
+      onClick: (evt) => {
+        evt.stopPropagation();
+        renderPreferencesPopover(topbarAccountBtn, health, "topbar");
+      },
+    },
+    el("span", { className: "account-avatar account-avatar--xs", "aria-hidden": "true" }, (user?.display_name || "S").slice(0, 2).toUpperCase()),
+    el("span", { className: "topbar__account-name" }, user ? user.display_name : "Account"),
+    el("span", { className: "topbar__account-caret", "aria-hidden": "true" }, "▾"),
+  );
+
   const topbarRow = el(
     "div",
     { className: "topbar__row" },
     menuBtn,
     el("nav", { className: "breadcrumb", "aria-label": "Breadcrumb" }, ...breadcrumbItems),
+    el("div", { className: "topbar__account-wrap" }, topbarAccountBtn),
   );
   topbar.appendChild(topbarRow);
 
@@ -466,6 +617,28 @@ export function renderShell({ courseId = null, courseTitle = null, section = "co
     );
     topbar.appendChild(sectionNav);
   }
+}
+
+export function flattenTopics(nodes, depth = 0, out = []) {
+  for (const node of nodes || []) {
+    out.push({ ...node, _depth: depth });
+    if (node.children && node.children.length > 0) {
+      flattenTopics(node.children, depth + 1, out);
+    }
+  }
+  return out;
+}
+
+export function filterDisplayTopics(topics, keepIds = new Set()) {
+  if (!Array.isArray(topics) || topics.length === 0) return [];
+  return topics.filter((t) => {
+    const isPlaceholderGeneral =
+      Boolean(t.is_default) && String(t.title || "").trim().toLowerCase() === "general";
+    if (!isPlaceholderGeneral) return true;
+    if (keepIds.has(t.id) || t.has_ready_content) return true;
+    if (Array.isArray(t.children) && t.children.length > 0) return true;
+    return false;
+  });
 }
 
 export function announcePage(pageTitle, subjectTitle = null) {

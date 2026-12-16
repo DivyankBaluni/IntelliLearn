@@ -1,9 +1,37 @@
 import { api } from "../api.js";
+import { icon } from "../icons.js";
 import { clearEl, el, renderMarkdownLite } from "../sanitize.js";
-import { announcePage, renderShell } from "../shell.js";
+import { announcePage, filterDisplayTopics, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
+
+const COMPOSER_MIN_PX = 44;
+const COMPOSER_MAX_PX = 180;
+const SP_HANDOFF_KEY = "intellilearn.sp_handoff";
+
+function consumeStudyPartnerHandoff(courseId) {
+  try {
+    const raw = sessionStorage.getItem(SP_HANDOFF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.courseId === courseId) {
+      sessionStorage.removeItem(SP_HANDOFF_KEY);
+      return parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+export function syncComposerHeight(textarea) {
+  if (!textarea) return;
+  textarea.style.height = `${COMPOSER_MIN_PX}px`;
+  const next = Math.min(COMPOSER_MAX_PX, Math.max(COMPOSER_MIN_PX, textarea.scrollHeight));
+  textarea.style.height = `${next}px`;
+  textarea.style.overflowY = textarea.scrollHeight > COMPOSER_MAX_PX ? "auto" : "hidden";
+}
 
 export function isTouchPrimaryDevice(win = typeof window !== "undefined" ? window : null) {
   return Boolean(win?.matchMedia?.("(pointer: coarse)")?.matches);
@@ -327,6 +355,7 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
         }
         for (const conv of convsPage.items) {
           const isCurrent = conv.id === activeConvId;
+          const title = conv.title || "Untitled conversation";
           list.appendChild(
             el(
               "div",
@@ -336,13 +365,15 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
                 {
                   type: "button",
                   className: "sp-conv-item__select",
+                  title,
+                  "aria-current": isCurrent ? "true" : null,
                   onClick: async () => {
                     activeConvId = conv.id;
                     closeModal();
                     await loadAndRender();
                   },
                 },
-                conv.title || "Untitled conversation",
+                title,
               ),
               el(
                 "div",
@@ -351,16 +382,20 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
                   "button",
                   {
                     type: "button",
-                    className: "btn btn--sm",
+                    className: "icon-btn sp-conv-action-btn",
+                    title: "Rename conversation",
+                    "aria-label": `Rename ${title}`,
                     onClick: () => openRenameModal(conv, loadAndRender),
                   },
-                  "Rename",
+                  icon("edit", 14),
                 ),
                 el(
                   "button",
                   {
                     type: "button",
-                    className: "btn btn--danger btn--sm",
+                    className: "icon-btn sp-conv-action-btn",
+                    title: "Delete conversation",
+                    "aria-label": `Delete ${title}`,
                     onClick: () =>
                       openDeleteConversationModal(conv, async () => {
                         if (activeConvId === conv.id) activeConvId = null;
@@ -368,7 +403,7 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
                         await loadAndRender();
                       }),
                   },
-                  "Delete",
+                  icon("trash", 14),
                 ),
               ),
             ),
@@ -402,21 +437,29 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
         }
       }
 
+      const handoff = consumeStudyPartnerHandoff(courseId);
+
       const modeSelect = el(
         "select",
-        { id: "sp-mode", className: "select" },
-        el("option", { value: "qa", selected: true }, "Grounded Q&A"),
-        el("option", { value: "explain" }, "Explain simply"),
+        { id: "sp-mode", className: "select sp-composer__select", "aria-label": "Mode" },
+        el("option", { value: "qa", selected: !handoff }, "Grounded Q&A"),
+        el("option", { value: "explain", selected: Boolean(handoff) }, "Explain simply"),
+      );
+      const visibleTopics = filterDisplayTopics(
+        topicsRes.items,
+        handoff?.topicId ? new Set([handoff.topicId]) : new Set(),
       );
       const topicSelect = el(
         "select",
-        { id: "sp-topic", className: "select" },
+        { id: "sp-topic", className: "select sp-composer__select", "aria-label": "Topic scope" },
         el("option", { value: "" }, "All topics"),
-        ...topicsRes.items.map((t) => el("option", { value: t.id }, t.title)),
+        ...visibleTopics.map((t) =>
+          el("option", { value: t.id, selected: handoff?.topicId === t.id }, t.title),
+        ),
       );
       const materialSelect = el(
         "select",
-        { id: "sp-material", className: "select" },
+        { id: "sp-material", className: "select sp-composer__select", "aria-label": "Material scope" },
         el("option", { value: "" }, "All ready materials"),
         ...readyMaterials.map((m) => el("option", { value: m.id }, m.title)),
       );
@@ -426,19 +469,25 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
       });
       const questionInput = el("textarea", {
         id: "sp-question",
-        className: "textarea",
-        rows: 3,
+        className: "textarea sp-composer__textarea",
+        rows: 1,
         maxLength: 4000,
         required: true,
+        "aria-label": "Question",
         placeholder: "Ask a question from your course materials…",
       });
+      if (handoff?.questionText) {
+        questionInput.value = handoff.questionText;
+      }
       const askBtn = el("button", { type: "submit", className: "btn btn--primary" }, "Ask");
       let isSubmitting = false;
+
+      questionInput.addEventListener("input", () => syncComposerHeight(questionInput));
 
       const composer = el(
         "form",
         {
-          className: "card sp-composer",
+          className: "sp-composer",
           onSubmit: async (evt) => {
             evt.preventDefault();
             if (isSubmitting) return;
@@ -460,6 +509,7 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
                 allow_general_knowledge: generalCheck.checked,
               });
               questionInput.value = "";
+              syncComposerHeight(questionInput);
               await loadAndRender();
             } catch (err) {
               showToast(err.message, "error", err.requestId);
@@ -472,28 +522,32 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
         },
         el(
           "div",
-          { className: "sp-controls" },
-          createField({ id: "sp-mode", label: "Mode", control: modeSelect }),
-          createField({ id: "sp-topic", label: "Topic scope", control: topicSelect }),
-          createField({ id: "sp-material", label: "Material scope", control: materialSelect }),
+          { className: "sp-composer__controls" },
+          modeSelect,
+          topicSelect,
+          materialSelect,
         ),
-        el(
-          "label",
-          { className: "sp-checkbox" },
-          generalCheck,
-          " Allow general knowledge if not covered in materials (marked ungrounded)",
-        ),
-        createField({ id: "sp-question", label: "Question", control: questionInput }),
         el(
           "div",
-          { className: "page-actions" },
+          { className: "sp-composer__input-row" },
+          questionInput,
           askBtn,
+        ),
+        el(
+          "div",
+          { className: "sp-composer__footer" },
+          el(
+            "label",
+            { className: "sp-checkbox" },
+            generalCheck,
+            " Allow general knowledge if not covered (marked ungrounded)",
+          ),
           el(
             "span",
             { className: "sp-source-item__meta" },
             isTouchPrimaryDevice()
               ? "Tap Ask to send."
-              : "Press Enter to send, Shift+Enter for a new line.",
+              : "Enter to send · Shift+Enter for new line",
           ),
         ),
       );
@@ -511,10 +565,15 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
         el(
           "div",
           { className: "sp-layout" },
-          el("aside", { className: "card sp-sidebar" }, el("h2", {}, "Conversations"), convList),
+          el("aside", { className: "sp-sidebar" }, el("h2", { className: "sp-sidebar__title" }, "Conversations"), convList),
           el("section", { className: "sp-chat" }, messagesBox, composer),
         ),
       );
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+      syncComposerHeight(questionInput);
+      if (handoff) {
+        questionInput.focus();
+      }
     } catch (err) {
       clearEl(root);
       root.appendChild(

@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { clearEl, el } from "../sanitize.js";
-import { announcePage, refreshSidebarData, renderShell } from "../shell.js";
+import { announcePage, filterDisplayTopics, refreshSidebarData, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
@@ -52,6 +52,96 @@ function openDeleteMaterialModal(mat, onDeleted) {
       ),
     ),
   });
+}
+
+async function openTopicReviewModal(courseId, mat, topics, onAssigned) {
+  const selectable = filterDisplayTopics(topics);
+  const existingSelect = el(
+    "select",
+    { id: "review-topic-select", className: "select" },
+    el("option", { value: "" }, selectable.length > 0 ? "— Select an existing topic —" : "— No existing topics yet —"),
+    ...selectable.map((t) =>
+      el("option", { value: t.id, selected: t.id === mat.topic_id }, t.title),
+    ),
+  );
+  const newTopicInput = el("input", {
+    id: "review-topic-new",
+    type: "text",
+    className: "input",
+    maxLength: 200,
+    placeholder: "Or type a new topic name (e.g. Memory Management)",
+  });
+  const excerptBox = el("div", { className: "stack-sm" }, el("p", { className: "page-subtitle" }, "Loading extracted content…"));
+  const saveBtn = el("button", { type: "submit", className: "btn btn--primary" }, "Assign topic");
+
+  const summary = mat.classification_summary || {};
+  const reasonText =
+    summary.reason ||
+    summary.note ||
+    "Please review the extracted PDF excerpts and confirm or assign the right topic.";
+
+  const form = el(
+    "form",
+    {
+      className: "form",
+      onSubmit: async (evt) => {
+        evt.preventDefault();
+        const customTitle = newTopicInput.value.trim();
+        let targetTopicId = existingSelect.value;
+        if (!customTitle && !targetTopicId) {
+          showToast("Select an existing topic or enter a new topic name.", "error");
+          return;
+        }
+        setSubmitting(saveBtn, true, "Saving…");
+        try {
+          if (customTitle) {
+            const created = await api.createTopic(courseId, { title: customTitle });
+            targetTopicId = created.id;
+          }
+          await api.updateMaterial(mat.id, { topic_id: targetTopicId });
+          closeModal();
+          showToast("Topic assigned and confirmed.", "success");
+          await onAssigned();
+        } catch (err) {
+          showToast(err.message, "error", err.requestId);
+          setSubmitting(saveBtn, false);
+        }
+      },
+    },
+    el("p", { className: "page-subtitle" }, reasonText),
+    el("div", { className: "form-field" }, el("label", {}, "Extracted content preview"), excerptBox),
+    createField({ id: "review-topic-select", label: "Choose existing topic", control: existingSelect }),
+    createField({ id: "review-topic-new", label: "Or create new topic", control: newTopicInput }),
+    el(
+      "div",
+      { className: "modal__actions" },
+      el("button", { type: "button", className: "btn", onClick: closeModal }, "Cancel"),
+      saveBtn,
+    ),
+  );
+
+  openModal({ title: `Review topic: ${mat.title}`, content: form });
+  try {
+    const chunksPage = await api.listMaterialChunks(mat.id, 5, 0);
+    clearEl(excerptBox);
+    if (!chunksPage.items || chunksPage.items.length === 0) {
+      excerptBox.appendChild(el("p", { className: "page-subtitle" }, "No extracted text chunks available."));
+    } else {
+      for (const ch of chunksPage.items) {
+        excerptBox.appendChild(
+          el(
+            "div",
+            { className: "sp-source-item" },
+            el("div", { className: "sp-source-item__meta" }, `Pages ${ch.page_start}–${ch.page_end}`),
+            el("p", { className: "sp-source-item__snippet" }, String(ch.content || "").slice(0, 320)),
+          ),
+        );
+      }
+    }
+  } catch {
+    clearEl(excerptBox);
+    excerptBox.appendChild(el("p", { className: "page-subtitle" }, "Unable to load extracted chunks."));
+  }
 }
 
 export async function renderMaterialsPage(root, courseId) {
@@ -123,12 +213,12 @@ export async function renderMaterialsPage(root, courseId) {
         className: "input",
         required: true,
       });
+      const selectableTopics = filterDisplayTopics(topicsRes.items);
       const topicSelect = el(
         "select",
         { id: "mat-topic", className: "select" },
-        ...topicsRes.items.map((t) =>
-          el("option", { value: t.id, selected: t.is_default }, t.title),
-        ),
+        el("option", { value: "", selected: true }, "Auto-detect topics from PDF"),
+        ...selectableTopics.map((t) => el("option", { value: t.id }, t.title)),
       );
       const titleInput = el("input", {
         id: "mat-title",
@@ -188,21 +278,69 @@ export async function renderMaterialsPage(root, courseId) {
       const list = el("div", { className: "material-list" });
       let hasInFlight = false;
 
+      const topicById = new Map(topicsRes.items.map((t) => [t.id, t]));
       for (const mat of matsPage.items) {
         if (mat.status === "uploaded" || mat.status === "processing") {
           hasInFlight = true;
         }
-        const topicName = topicTitleById.get(mat.topic_id) || "Topic";
+        const matTopic = topicById.get(mat.topic_id);
+        const summary = mat.classification_summary || {};
+        const identifiedTitles = Array.isArray(summary.topic_titles) && summary.topic_titles.length > 0
+          ? summary.topic_titles
+          : matTopic && !(matTopic.is_default && matTopic.title.toLowerCase() === "general")
+            ? [matTopic.title]
+            : [];
+        const needsReview =
+          mat.status === "ready" &&
+          (summary.status === "needs_review" ||
+            summary.requires_manual_assignment === true ||
+            (matTopic && matTopic.is_default && matTopic.title.toLowerCase() === "general"));
         const statusText =
           mat.status === "processing" && mat.processing_stage
             ? `${mat.status} (${mat.processing_stage})`
             : mat.status;
 
+        const downloadBtn = el(
+          "button",
+          {
+            type: "button",
+            className: "btn btn--sm",
+            onClick: async () => {
+              setSubmitting(downloadBtn, true, "Downloading…");
+              try {
+                await api.downloadMaterialFile(
+                  mat.id,
+                  mat.original_filename || `${mat.title || "material"}.pdf`,
+                );
+              } catch (err) {
+                showToast(err.message, "error", err.requestId);
+              } finally {
+                setSubmitting(downloadBtn, false);
+              }
+            },
+          },
+          "Download",
+        );
+
         const actions = el(
           "div",
           { className: "page-actions" },
-          el("a", { href: api.materialFileUrl(mat.id), className: "btn btn--sm" }, "Download"),
+          downloadBtn,
         );
+
+        if (mat.status === "ready") {
+          actions.appendChild(
+            el(
+              "button",
+              {
+                type: "button",
+                className: needsReview ? "btn btn--primary btn--sm" : "btn btn--sm",
+                onClick: () => openTopicReviewModal(courseId, mat, topicsRes.items, loadAndRender),
+              },
+              needsReview ? "Review & assign topic" : "Assign topic",
+            ),
+          );
+        }
 
         if (mat.status === "failed" || mat.status === "ready") {
           const reprocessBtn = el(
@@ -238,6 +376,14 @@ export async function renderMaterialsPage(root, courseId) {
         );
         actions.appendChild(delBtn);
 
+        const topicBadges =
+          identifiedTitles.length > 0
+            ? identifiedTitles.slice(0, 4).map((tt) => el("span", { className: "badge" }, tt))
+            : [];
+        if (identifiedTitles.length > 4) {
+          topicBadges.push(el("span", { className: "badge" }, `+${identifiedTitles.length - 4} more`));
+        }
+
         list.appendChild(
           el(
             "div",
@@ -250,7 +396,10 @@ export async function renderMaterialsPage(root, courseId) {
                 "div",
                 { className: "course-card__meta" },
                 el("span", { className: statusBadgeClass(mat.status) }, statusText),
-                el("span", { className: "badge" }, topicName),
+                ...topicBadges,
+                needsReview
+                  ? el("span", { className: "badge badge--warn" }, "Topic review needed")
+                  : null,
                 el("span", {}, formatBytes(mat.file_size_bytes)),
                 mat.page_count ? el("span", {}, `${mat.page_count} pages`) : null,
                 mat.status === "ready" ? el("span", {}, `${mat.chunk_count} chunks`) : null,
@@ -258,6 +407,9 @@ export async function renderMaterialsPage(root, courseId) {
                   ? el("span", { className: "badge badge--danger" }, mat.error_message)
                   : null,
               ),
+              needsReview && (summary.reason || summary.note)
+                ? el("p", { className: "sp-source-item__meta" }, summary.reason || summary.note)
+                : null,
             ),
             actions,
           ),

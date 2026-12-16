@@ -203,6 +203,11 @@ def test_ingestion_failure_modes_clean_up_chunks_and_vectors(
     course_id: uuid.UUID | None = None
 
     try:
+        # Prevent TestClient BackgroundTasks from running real ingestion before explicit wf.run()
+        monkeypatch.setattr(
+            "app.modules.materials.service.run_material_ingestion",
+            lambda *args, **kwargs: None,
+        )
         app = create_app(cfg)
         app.dependency_overrides[get_settings] = lambda: cfg
 

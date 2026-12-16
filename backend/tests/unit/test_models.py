@@ -39,6 +39,8 @@ from app.core.enums import (
 
 EXPECTED_TABLES = {
     "users",
+    "refresh_tokens",
+    "auth_tokens",
     "courses",
     "enrollments",
     "topics",
@@ -57,6 +59,10 @@ EXPECTED_TABLES = {
     "recommendations",
     "study_plans",
     "study_tasks",
+    "user_planner_preferences",
+    "user_availability_rules",
+    "user_availability_exceptions",
+    "global_study_sessions",
     "ml_model_versions",
     "ml_predictions",
 }
@@ -77,12 +83,15 @@ def test_mappers_configure_without_warnings() -> None:
 
 
 def test_primary_keys_match_spec() -> None:
-    """20 tables have UUID PK 'id'; topic_prerequisites has composite PK."""
-    for name in EXPECTED_TABLES - {"topic_prerequisites"}:
+    """UUID PK 'id' on standard tables; composite/user PKs on join/preference tables."""
+    for name in EXPECTED_TABLES - {"topic_prerequisites", "user_planner_preferences"}:
         table = Base.metadata.tables[name]
         pk_cols = list(table.primary_key.columns)
         assert [c.name for c in pk_cols] == ["id"], name
         assert isinstance(pk_cols[0].type, PG_UUID), name
+
+    pref = Base.metadata.tables["user_planner_preferences"]
+    assert [c.name for c in pref.primary_key.columns] == ["user_id"]
 
     prereq = Base.metadata.tables["topic_prerequisites"]
     assert [c.name for c in prereq.primary_key.columns] == [
@@ -142,7 +151,13 @@ def test_enums_have_expected_values() -> None:
     assert set(EnrollmentStatus) == {"active", "dropped"}
     assert set(CourseStatus) == {"active", "archived"}
     assert set(MaterialStatus) == {"uploaded", "processing", "ready", "failed", "deleting"}
-    assert set(ProcessingStage) == {"extracting", "chunking", "embedding", "indexing"}
+    assert set(ProcessingStage) == {
+        "extracting",
+        "chunking",
+        "classifying",
+        "embedding",
+        "indexing",
+    }
     assert len(MaterialErrorCode) == 8
     assert set(MessageRole) == {"user", "assistant"}
     assert set(MessageMode) == {"qa", "summarize", "explain"}

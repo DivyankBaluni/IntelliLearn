@@ -18,7 +18,8 @@ class Base(DeclarativeBase):
 def get_engine() -> Engine:
     """Create and cache the synchronous PostgreSQL engine."""
     settings = get_settings()
-    return create_engine(settings.database_url, pool_pre_ping=True, future=True)
+    url = settings.test_database_url if settings.environment == "test" else settings.database_url
+    return create_engine(url, pool_pre_ping=True, future=True)
 
 
 @lru_cache(maxsize=1)

@@ -22,6 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -95,6 +96,9 @@ class Material(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     embedding_model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    classification_summary: Mapped[dict[str, object]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
     processing_started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -128,6 +132,7 @@ class DocumentChunk(Base):
         CheckConstraint("page_end >= page_start", name="ck_chunks_page_range"),
         Index("ix_chunks_course", "course_id"),
         Index("ix_chunks_material", "material_id"),
+        Index("ix_chunks_topic", "topic_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -150,6 +155,11 @@ class DocumentChunk(Base):
         PG_UUID(as_uuid=True),
         ForeignKey("courses.id", ondelete="CASCADE"),
         nullable=False,
+    )
+    topic_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("topics.id", ondelete="SET NULL"),
+        nullable=True,
     )
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)

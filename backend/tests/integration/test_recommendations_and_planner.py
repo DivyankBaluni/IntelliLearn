@@ -1,7 +1,7 @@
 """Integration tests for REC-1..3, PLN-1..9, and ML-1..2 (T-404, T-405)."""
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -171,3 +171,90 @@ def test_recommendations_planner_and_ml_registry_lifecycle(
 
     db_session.delete(course)
     db_session.commit()
+
+
+def test_study_plan_priorities_difficulties_and_exam_date(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    headers = {"X-IntelliLearn-Client": "web"}
+    c_resp = client.post(
+        "/api/v1/courses",
+        json={"title": f"PlanPrio-{uuid.uuid4()}"},
+        headers=headers,
+    )
+    assert c_resp.status_code == 201
+    course_id = uuid.UUID(c_resp.json()["id"])
+
+    try:
+        t1_resp = client.post(
+            f"/api/v1/courses/{course_id}/topics",
+            json={"title": "Low Priority Topic"},
+            headers=headers,
+        )
+        t2_resp = client.post(
+            f"/api/v1/courses/{course_id}/topics",
+            json={"title": "High Priority Hard Topic"},
+            headers=headers,
+        )
+        t1_id = t1_resp.json()["id"]
+        t2_id = t2_resp.json()["id"]
+
+        today = datetime.now(UTC).date()
+        exam = today + timedelta(days=5)
+        bad_exam = client.post(
+            f"/api/v1/courses/{course_id}/study-plans",
+            json={
+                "start_date": today.isoformat(),
+                "end_date": (today + timedelta(days=10)).isoformat(),
+                "exam_date": (today - timedelta(days=1)).isoformat(),
+                "daily_minutes": 60,
+                "study_weekdays": [0, 1, 2, 3, 4, 5, 6],
+                "today": today.isoformat(),
+            },
+            headers=headers,
+        )
+        assert bad_exam.status_code == 422
+
+        # Exam date on today when today's weekday is excluded -> 422 no_study_days
+        other_weekdays = [d for d in range(7) if d != today.weekday()]
+        no_days_exam = client.post(
+            f"/api/v1/courses/{course_id}/study-plans",
+            json={
+                "start_date": today.isoformat(),
+                "end_date": (today + timedelta(days=10)).isoformat(),
+                "exam_date": today.isoformat(),
+                "daily_minutes": 60,
+                "study_weekdays": other_weekdays,
+                "today": today.isoformat(),
+            },
+            headers=headers,
+        )
+        assert no_days_exam.status_code == 422
+        assert no_days_exam.json()["error"]["code"] == "no_study_days"
+
+        ok_plan = client.post(
+            f"/api/v1/courses/{course_id}/study-plans",
+            json={
+                "start_date": today.isoformat(),
+                "end_date": (today + timedelta(days=10)).isoformat(),
+                "exam_date": exam.isoformat(),
+                "daily_minutes": 60,
+                "study_weekdays": [0, 1, 2, 3, 4, 5, 6],
+                "topic_ids": [t1_id, t2_id],
+                "topic_priorities": {t1_id: 1, t2_id: 3},
+                "topic_difficulties": {t1_id: "easy", t2_id: "hard"},
+                "today": today.isoformat(),
+            },
+            headers=headers,
+        )
+        assert ok_plan.status_code == 201
+        data = ok_plan.json()
+        assert data["params"]["exam_date"] == exam.isoformat()
+        assert data["tasks"][0]["topic_id"] == t2_id
+        assert any(
+            "Pre-exam Revision: High Priority Hard Topic" in t["title"] for t in data["tasks"]
+        )
+        assert all(t["due_date"] <= exam.isoformat() for t in data["tasks"])
+    finally:
+        client.delete(f"/api/v1/courses/{course_id}", headers=headers)

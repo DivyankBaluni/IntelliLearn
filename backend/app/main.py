@@ -29,11 +29,13 @@ from app.modules.materials.models import DocumentChunk, Material
 from app.modules.materials.router import router as materials_router
 from app.modules.materials.service import run_material_ingestion
 from app.modules.ml_registry.router import router as ml_registry_router
+from app.modules.planner.global_router import router as global_planner_router
 from app.modules.planner.router import router as planner_router
 from app.modules.quizzes.router import router as quizzes_router
 from app.modules.recommendations.router import router as recommendations_router
 from app.modules.study_partner.router import router as study_partner_router
 from app.modules.topics.router import router as topics_router
+from app.modules.users.router import auth_router
 from app.modules.users.router import router as users_router
 from app.modules.users.service import ensure_single_user
 from app.rag.ingestion import sweep_stuck_materials
@@ -179,6 +181,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         else:
+            response.headers["Cache-Control"] = "no-cache"
             cors_connect = " ".join(settings.cors_origins_list)
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -197,6 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(_build_system_router())
+    app.include_router(auth_router)
     app.include_router(users_router)
     app.include_router(courses_router)
     app.include_router(topics_router)
@@ -206,6 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(analytics_router)
     app.include_router(recommendations_router)
     app.include_router(planner_router)
+    app.include_router(global_planner_router)
     app.include_router(ml_registry_router)
 
     frontend_dir = Path(__file__).resolve().parents[2] / "frontend"

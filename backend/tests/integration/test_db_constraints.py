@@ -46,14 +46,14 @@ def test_tests_run_against_test_database_only(db_tx: Session) -> None:
 
 
 def test_all_21_tables_exist_in_postgres(db_tx: Session) -> None:
-    """All 21 tables from 0001_initial exist in PostgreSQL public schema."""
+    """All schema tables exist in PostgreSQL public schema."""
     rows = db_tx.execute(
         text(
             "SELECT table_name FROM information_schema.tables "
             "WHERE table_schema = 'public' AND table_name <> 'alembic_version'"
         )
     ).scalars()
-    assert len(list(rows)) == 21
+    assert len(list(rows)) == 27
 
 
 def test_duplicate_email_case_insensitive_rejected(db_tx: Session) -> None:
@@ -457,21 +457,26 @@ def test_course_delete_cascades_all_dependants(db_tx: Session) -> None:
     )
     db_tx.flush()
 
+    course_scoped = (
+        ("enrollments", "course_id", course.id),
+        ("topics", "course_id", course.id),
+        ("quizzes", "course_id", course.id),
+        ("questions", "quiz_id", quiz.id),
+        ("quiz_attempts", "quiz_id", quiz.id),
+        ("attempt_answers", "attempt_id", attempt.id),
+        ("learning_events", "course_id", course.id),
+        ("topic_mastery", "course_id", course.id),
+        ("recommendations", "course_id", course.id),
+        ("study_plans", "course_id", course.id),
+        ("study_tasks", "plan_id", plan.id),
+    )
+
     db_tx.execute(text("DELETE FROM courses WHERE id = :cid"), {"cid": course.id})
     db_tx.flush()
 
-    for tbl in (
-        "enrollments",
-        "topics",
-        "quizzes",
-        "questions",
-        "quiz_attempts",
-        "attempt_answers",
-        "learning_events",
-        "topic_mastery",
-        "recommendations",
-        "study_plans",
-        "study_tasks",
-    ):
-        cnt = db_tx.execute(text(f"SELECT count(*) FROM {tbl}")).scalar_one()  # noqa: S608
+    for tbl, col, val in course_scoped:
+        cnt = db_tx.execute(
+            text(f"SELECT count(*) FROM {tbl} WHERE {col} = :val"),  # noqa: S608
+            {"val": val},
+        ).scalar_one()
         assert cnt == 0, tbl

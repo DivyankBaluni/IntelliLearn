@@ -1,6 +1,13 @@
 import { API_BASE_URL } from "./config.js";
+import { clearSessionState, getState, setSessionHint, setState } from "./state.js";
 
 const ERROR_MESSAGES = {
+  invalid_credentials: "Invalid email or password.",
+  email_not_verified: "Please verify your email address before signing in.",
+  email_exists: "An account with this email already exists.",
+  weak_password: "Choose a stronger passphrase (at least 12 characters, not common).",
+  invalid_auth_token: "This verification or reset token is invalid or has expired.",
+  registration_disabled: "New account registration is currently disabled.",
   duplicate_course: "A course with this title already exists.",
   duplicate_topic: "A sibling topic with this title already exists.",
   topic_cycle: "Moving a topic under its own descendant is not allowed.",
@@ -41,6 +48,39 @@ export class ApiError extends Error {
 }
 
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+let _refreshPromise = null;
+
+async function tryRefreshSession() {
+  if (_refreshPromise) return _refreshPromise;
+  _refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-IntelliLearn-Client": "web" },
+      });
+      if (!res.ok) {
+        clearSessionState();
+        return false;
+      }
+      const data = await res.json();
+      setSessionHint(true);
+      setState({
+        accessToken: data.access_token,
+        user: data.user,
+        lastSignedInUserId: data.user?.id || null,
+        signedOutInTab: false,
+      });
+      return true;
+    } catch {
+      clearSessionState();
+      return false;
+    } finally {
+      _refreshPromise = null;
+    }
+  })();
+  return _refreshPromise;
+}
 
 async function request(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
@@ -51,12 +91,45 @@ async function request(path, options = {}) {
   if (options.json !== undefined) {
     headers.set("Content-Type", "application/json");
   }
+  const { accessToken, authMode } = getState();
+  if (accessToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body: options.json !== undefined ? JSON.stringify(options.json) : options.body,
-  });
+  const credentials =
+    options.credentials ||
+    (path === "/auth/mode"
+      ? "same-origin"
+      : authMode === "jwt" || path.startsWith("/auth/")
+        ? "include"
+        : "same-origin");
+
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      credentials,
+      signal: options.signal,
+      body: options.json !== undefined ? JSON.stringify(options.json) : options.body,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "network_error",
+      `Cannot reach the IntelliLearn API server (${API_BASE_URL}). Make sure the backend server is running.`,
+    );
+  }
+
+  if (res.status === 401 && !options._retried && !path.startsWith("/auth/")) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      return request(path, { ...options, _retried: true });
+    }
+    if (authMode === "jwt" && typeof window !== "undefined") {
+      window.location.replace("#/login");
+    }
+  }
 
   if (res.status === 204) {
     return null;
@@ -80,8 +153,61 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  getAvailability: () => request("/availability"),
+  updatePlannerPreferences: (data) =>
+    request("/availability/preferences", { method: "PUT", json: data }),
+  replaceWeeklyRules: (rules) =>
+    request("/availability/weekly", { method: "PUT", json: { rules } }),
+  addAvailabilityException: (data) =>
+    request("/availability/exceptions", { method: "POST", json: data }),
+  deleteAvailabilityException: (exceptionId) =>
+    request(`/availability/exceptions/${exceptionId}`, { method: "DELETE" }),
+  listGlobalSessions: (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.start_date) qs.set("start_date", params.start_date);
+    if (params.end_date) qs.set("end_date", params.end_date);
+    if (params.course_id) qs.set("course_id", params.course_id);
+    if (params.status) qs.set("status", params.status);
+    const q = qs.toString();
+    return request(`/global-planner/sessions${q ? `?${q}` : ""}`);
+  },
+  generateGlobalTimetable: (data) =>
+    request("/global-planner/generate", { method: "POST", json: data }),
+  adjustGlobalTimetable: (data) =>
+    request("/global-planner/adjust", { method: "POST", json: data }),
+  createGlobalSession: (data) =>
+    request("/global-planner/sessions", { method: "POST", json: data }),
+  updateGlobalSession: (sessionId, data) =>
+    request(`/global-planner/sessions/${sessionId}`, { method: "PATCH", json: data }),
+  deleteGlobalSession: (sessionId) =>
+    request(`/global-planner/sessions/${sessionId}`, { method: "DELETE" }),
+
   getHealth: () => request("/health"),
+  getAuthMode: () =>
+    request("/auth/mode", {
+      signal:
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(8000)
+          : undefined,
+    }),
+  getDevOutbox: (email = "") =>
+    request(`/auth/dev-outbox${email ? `?email=${encodeURIComponent(email)}` : ""}`),
+  register: (data) => request("/auth/register", { method: "POST", json: data }),
+  verifyEmail: (token) => request("/auth/verify-email", { method: "POST", json: { token } }),
+  resendVerification: (email) =>
+    request("/auth/resend-verification", { method: "POST", json: { email } }),
+  login: (data) => request("/auth/login", { method: "POST", json: data }),
+  refreshSession: tryRefreshSession,
+  logout: () => request("/auth/logout", { method: "POST" }),
+  forgotPassword: (email) =>
+    request("/auth/forgot-password", { method: "POST", json: { email } }),
+  resetPassword: (token, newPassword) =>
+    request("/auth/reset-password", {
+      method: "POST",
+      json: { token, new_password: newPassword },
+    }),
   getMe: () => request("/users/me"),
+  updateMe: (data) => request("/users/me", { method: "PATCH", json: data }),
 
   listCourses: (limit = 50, offset = 0) =>
     request(`/courses?limit=${limit}&offset=${offset}`),
@@ -103,6 +229,13 @@ export const api = {
       method: "PUT",
       json: { prerequisite_topic_ids: prerequisiteIds },
     }),
+  mergeTopics: (targetTopicId, sourceTopicId) =>
+    request(`/topics/${targetTopicId}/merge`, {
+      method: "POST",
+      json: { source_topic_id: sourceTopicId },
+    }),
+  refreshExamEvidence: (courseId) =>
+    request(`/courses/${courseId}/topics/exam-evidence`, { method: "POST" }),
 
   listMaterials: (courseId, limit = 50, offset = 0) =>
     request(`/courses/${courseId}/materials?limit=${limit}&offset=${offset}`),
@@ -117,6 +250,39 @@ export const api = {
   listMaterialChunks: (materialId, limit = 50, offset = 0) =>
     request(`/materials/${materialId}/chunks?limit=${limit}&offset=${offset}`),
   materialFileUrl: (materialId) => `${API_BASE_URL}/materials/${materialId}/file`,
+  downloadMaterialFile: async (materialId, fallbackFilename = "material.pdf", retried = false) => {
+    const headers = new Headers();
+    const { accessToken, authMode } = getState();
+    if (accessToken) {
+      headers.set("Authorization", `Bearer ${accessToken}`);
+    }
+    const res = await fetch(`${API_BASE_URL}/materials/${materialId}/file`, {
+      method: "GET",
+      headers,
+      credentials: authMode === "jwt" ? "include" : "same-origin",
+    });
+    if (res.status === 401 && !retried) {
+      const refreshed = await tryRefreshSession();
+      if (refreshed) {
+        return api.downloadMaterialFile(materialId, fallbackFilename, true);
+      }
+    }
+    if (!res.ok) {
+      throw new ApiError(res.status, `http_${res.status}`, "Unable to download material file.");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    try {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  },
 
   listConversations: (courseId, limit = 50, offset = 0) =>
     request(`/courses/${courseId}/conversations?limit=${limit}&offset=${offset}`),

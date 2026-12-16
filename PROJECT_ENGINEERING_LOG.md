@@ -379,3 +379,198 @@ Chronological engineering history of IntelliLearn from initial scaffold through 
   - `ruff check app tests`: `All checks passed!`.
   - `mypy app`: `Success: no issues found in 91 source files`.
   - `node --test frontend/tests/*.mjs`: `11 passed, 0 failed`; `node --check` on all `.js` files: exit code `0`.
+
+## 2026-12-07 — Phase 0 Functional Debugging, UI/UX Refinement & Release Gate (`intellilearn_functional_debugging_ui`)
+- **Scope & Constraints:** Executed Phase 0 audit, Batches 1–5 implementation, live browser verification, and Playwright E2E regression suite in the isolated worktree while preserving the 55-route OpenAPI contract (`test_api_contract.py`), `StudyPlanCreate` schema, and PostgreSQL schema.
+- **Key Changes:**
+  - **Batch 1 (Shell & Navigation):** Fixed `.status-banner[hidden]`, desktop `.topbar__menu-btn` specificity override, `Escape`/resize drawer cleanup with focus restoration (`shell.js`, `base.css`), and collapsed sidebar `productMark(20)` + `title="IntelliLearn"`.
+  - **Batch 2 (Study Partner & Composer):** Redesigned `study-partner.js` & `pages.css` into a compact conversation rail, scrollable message thread, and bottom-anchored bounded composer (`44px–180px`, `resize: none`, internal scroll), preserving `isTouchPrimaryDevice`, `handleComposerKeydown`, and `renderMarkdownLite(msg.content)`.
+  - **Batch 3 (Quiz Grounding & Explanation Handoff):** Hardened `quiz_generate_v1.md` and `quiz_generation.py` (sufficiency & content-overlap grounding checks for non-fake providers), added `QuizCreate.material_ids` selector, empty-topic guard, per-question timing, hydrated `Source evidence` via `GET /materials/{id}/chunks`, and `"Explain in Study Partner"` handoff (`quizzes.js`, `study-partner.js`).
+  - **Batch 4 (Planner, Recommendations, Analytics & Dashboards):** Upgraded `plan.js` (weekday checkboxes, `Today`/`This Week`/`All Tasks`, overdue badges, task edit/reschedule modal), `recommendations/service.py` + `recommendations.js` (mistake & pending-plan signals, `reason_codes`, `score_components`, Study Partner & Add-to-Plan actions), `analytics.js` (hover/focus/touch `.chart-tooltip`, axis labels/units, metric definitions), and `courses.js` / `course-overview.js` (real-data summaries, shortcuts, topic edit & prerequisites modals), eliminating CSP inline-style violations.
+  - **Batch 5 (Test Hygiene & E2E):** Fixed pre-existing `TestClient` `BackgroundTasks` race in `test_ingestion_failure_modes_clean_up_chunks_and_vectors` (`test_ingestion_workflow.py`) and added `frontend/tests/e2e/phase0_regression.spec.mjs`.
+- **Verification:**
+  - `node --test frontend/tests/composer_keyboard.test.mjs frontend/tests/sanitize.test.mjs`: `11 passed, 0 failed`.
+  - `ruff check .` & `ruff format --check .`: `All checks passed!`, `137 files already formatted`.
+  - `mypy app`: `Success: no issues found in 91 source files`.
+  - `pytest -q --tb=short` (dev server stopped): `108 passed, 1 skipped in 45.70s`.
+  - `npx playwright test` (`LLM_PROVIDER=fake`, `1280×800`, `768×1024`, `390×844`, Paper Light & Graphite Dark): `1 passed (44.8s)`, `0` console errors, `0` failed requests.
+- **Release Gate Verdict:** **READY FOR LOCAL MVP TESTING**; **NOT READY** for external multi-user testing (requires future `AUTH_MODE=jwt` & per-user Groq quota phase).
+
+## 2026-12-07 — Phases 1–10 Completion (`intellilearn_functional_debugging_ui`)
+- Completed full Phases 0–10 polish, accessibility (`modal.js` `Tab` focus trap, `44px` coarse/mobile touch targets), Study Plan session/minute & topic-revision enhancements, Recommendations `Learn prerequisite` action, Analytics `Topic Accuracy vs. Mastery` table, and 5-spec Playwright E2E suite across `1440×900`, `1366×768`, `1280×800`, `768×1024`, `390×844` in Paper Light & Graphite Dark themes.
+- Final Quality Gate: `node --test` (`11/11`), `ruff check` & `ruff format --check` (`137` files), `mypy app` (`91` files), `pytest` (`108 passed, 1 skipped` in `43.82s`), `npx playwright test` (`5 passed in 1.2m`).
+- Created `docs/MASTER_EXECUTION_TRACKER.md`, `docs/PHASE_{0..10}_*.md`, and `docs/FINAL_ENGINEERING_REPORT.md`.
+
+## 2026-12-07 — Independent Acceptance Review (`intellilearn_functional_debugging_ui`)
+- **Finding & Fix:** Discovered `StudyPlanCreate.topic_ids` already existed in `backend/app/modules/planner/schemas.py:20` despite Phase 4 report stating it was deferred; exposed `"Topics to include"` checkboxes in `frontend/js/pages/plan.js` and verified in `04_planner_recommendations_analytics.spec.mjs` (zero API/schema changes).
+- **Truthful Status Calibration:** Updated `docs/MASTER_EXECUTION_TRACKER.md` and created `docs/REQUIREMENT_ACCEPTANCE_MATRIX.md` & `docs/INDEPENDENT_ACCEPTANCE_REPORT.md` marking Phase 3 (`WAIVED` quiz reporting), Phase 4 (`PARTIAL`: missing topic priority weights/difficulty/`exam_date`), Phase 8 (`PARTIAL`: manual-only contrast/screen-reader), and Phase 9 (`PARTIAL`: no pre-implementation baseline screenshots) honestly.
+- **Re-verified After Final Edit:** `node --check` (all `.js`), `node --test` (`11/11`), `ruff check` & `ruff format --check` (`137` files), `mypy app` (`91` files), `pytest -q --tb=short` (`108 passed, 1 skipped` in `44.63s`), `npx playwright test` (`5 passed` in `1.0m`).
+
+## 2026-12-07 — Final Pre-Merge Completion Pass (`intellilearn_functional_debugging_ui`)
+- **Study Plan Completion:** Added `topic_priorities`, `topic_difficulties`, and `exam_date` to `StudyPlanCreate` (`backend/app/modules/planner/schemas.py`), updated `scheduler.py` (`build_schedule` priority/difficulty/pre-exam revision) and `service.py` (persisted in `StudyPlan.params` JSONB + `adjust_study_plan`), documented in `docs/04_API_SPECIFICATION.md`, exposed controls + validation in `frontend/js/pages/plan.js`, and added `test_study_plan_priorities_difficulties_and_exam_date` in `tests/integration/test_recommendations_and_planner.py`.
+- **Automated `axe-core` Accessibility Audit:** Installed `@axe-core/playwright` (`frontend/package.json`) and created `frontend/tests/e2e/06_accessibility_axe.spec.mjs`. Fixed 3 `axe-core` findings (`label-content-name-mismatch` on `.sidebar__subject-link`, `aria-progressbar-name` on `.mastery-bar`, `nested-interactive` on SVG charts using `role="group"`).
+- **Final Verification:** `node --check` (exit 0), `node --test` (`11/11`), `ruff check` & `ruff format --check` (`137` files), `mypy app` (`91` files), `pytest -q --tb=short` (`109 passed, 1 skipped` in `44.15s`), `npx playwright test` (`6 passed` in `1.5m`).
+
+## 2026-12-08 — Final UX Repair & Functional Refinement (`intellilearn_functional_debugging_ui`)
+- **Course Filter & Collapsed Sidebar:** Fixed `#subjects-filter` `220px` height bug by removing `analytics-section` from `.subjects-toolbar` (`courses.js`) and enforcing `flex-direction: row` + `height: auto` (`pages.css`). Redesigned collapsed desktop sidebar header (`base.css`) so only the clean IntelliLearn logo shows at rest and **Expand sidebar** appears on hover/focus.
+- **Study Plan Scheduler & Timetable:** Fixed chronological spread and deduplication in `build_schedule` (`scheduler.py`) and `adjust_study_plan` (`planner/service.py`); added 4-metric summary strip, date-grouped `All Tasks`, and duplicate-revision guard (`plan.js`, `pages.css`).
+- **Recommendations:** Added `accuracy`, `attempts_count`, and `ready_materials` to `score_components`, honest insufficient-data messaging (`recommendations/service.py`), suppressed misleading unassessed `Weakness 50%` + added duplicate-task guard (`recommendations.js`), and deduplicated `Recommended Next Actions` (`courses.js`).
+- **Quiz Layout & Generation Quality:** Fixed `<legend>` border-straddling & long-text wrapping (`pages.css`), wired `allow_general_knowledge: bool = False` end-to-end (`quizzes/schemas.py`, `quizzes/service.py`, `quiz_generation.py`, `quiz_generate_v1.md`, `quizzes.js` `#qz-general-knowledge`), and added difficulty calibration + strict grounding checks.
+- **Verification:** `node --check` (0), `node --test` (`11/11`), `ruff check` & `ruff format --check` (`138` files), `mypy app` (`91` files), `pytest -q` (`111 passed, 1 skipped`), `npx playwright test` (`6/6`), and live browser verification across `1440×900`, `768×1024`, `390×844` in both themes. See `docs/FINAL_UX_REPAIR_REPORT.md`.
+
+
+## 2026-12-08 — Multi-User Product Evolution (Stages 0–9) (`intellilearn_functional_debugging_ui`)
+- **Scope:** Evolved IntelliLearn from local single-user MVP into a multi-user AI-powered learning platform with email authentication, intelligent PDF topic classification, adaptive 3-phase recommendations, and a unified cross-subject global study timetable.
+- **Key Changes:**
+  - **Stage 1 (Auth & DB):** Added `argon2-cffi==25.1.0` and `pyjwt==2.15.1` (`backend/requirements.txt`), email delivery abstraction (`backend/app/core/email.py`), `email_verified`/`verified_at` on `User` + `RefreshToken` (rotation & theft detection) + `AuthToken` (`0002_multi_user_auth.py`), `/api/v1/auth/*` + `PATCH /users/me` (`users/{models,schemas,service,router}.py`), `core/security.py`, and SPA auth views + in-memory JWT + silent refresh (`frontend/js/{state,api,router,shell}.js`, `frontend/js/pages/auth.js`).
+  - **Stage 2 (Topic Intelligence):** Added topic intelligence columns, `DocumentChunk.topic_id`, `Material.classification_summary`, and `classifying` stage (`0003_topic_intelligence.py`), `app/rag/topic_classifier.py` (structure/heading extraction, LLM + deterministic fallback, never silent `"General"`, duplicate detection, Channel A material exam evidence), `app/rag/exam_evidence.py` (Channel B external web search with explicit offline fallback), `POST /topics/{id}/merge`, `POST /courses/{id}/topics/exam-evidence`, and Topic Intelligence UI (`course-overview.js`).
+  - **Stage 3 (Adaptive Recommendations):** Evolved `recommendations/{schemas,service}.py` & `recommendations.js` to 3-phase adaptive progression (Phase A accessible starting topics, Phase B multi-signal evidence, Phase C progressive difficulty & mastered-topic suppression) with human-readable categories, priority labels, prerequisites/unlocks, and traceable evidence.
+  - **Stage 4 (Global Planner & Availability):** Added `user_planner_preferences`, `user_availability_rules`, `user_availability_exceptions`, `global_study_sessions` (`0004_global_planner_availability.py`), `planner/{global_scheduler,global_schemas,global_service,global_router}.py`, and `frontend/js/pages/timetable.js` (`#/timetable`) with hybrid availability, non-overlapping cross-subject scheduling, impossible-constraint reporting, and previewable "Adjust from today".
+  - **Stage 5–8 (Integration, UI/UX, Security, E2E):** Connected unified `topic_id` and `GlobalStudySession` events across the learning loop, enhanced dashboard today/exam summary (`courses.js`), verified cross-user isolation (`404`) across all new endpoints, and ran two-account JWT E2E + 7-spec Playwright suite.
+- **Verification:**
+  - `alembic downgrade base` -> `upgrade head` -> `alembic check` (`0004_global_planner_availability (head)`): clean.
+  - `ruff check .` & `ruff format --check .` (`156` files): clean.
+  - `mypy app` (`98` source files): `Success: no issues found`.
+  - `pytest -q --tb=short`: `122 passed, 1 skipped` (1 skipped is opt-in `@pytest.mark.live`).
+  - `node --check` (all `.js`) & `node --test`: `11 passed, 0 failed`.
+  - `npx playwright test`: 7 specs (including `axe-core` WCAG 2.1 AA, reduced motion, and multi-viewport checks).
+- **Status:** **APPROVED FOR HUMAN ACCEPTANCE TESTING** (local verification complete; production deployment requires configuring `.env` with `ENVIRONMENT=production`, `AUTH_MODE=jwt`, strong `JWT_SECRET_KEY`, `COOKIE_SECURE=true`, SMTP credentials, and `LLM_PROVIDER=groq`).
+
+## 2026-12-13 — Auth Screen Shell Hiding, Fail-Closed Login Redirect & Local Dev Outbox Fix
+- **Problems Reported & Root Causes Found:**
+  1. **Sidebar & topbar visible on `#/login`:** `frontend/css/pages.css` targeted `.app-shell.is-auth-screen`, whereas `frontend/index.html` uses `<div class="shell" id="app-shell">`. Additionally, `#app-sidebar` and `#app-topbar` were not hidden/cleared when entering auth routes.
+  2. **Root `/` redirected to dashboard instead of `#/login` & `"Failed to fetch"` errors:** `frontend/js/state.js` defaulted `authMode` to `"single_user"`, and `frontend/js/router.js::loadInitialSession()` silently fell back to `"single_user"` when `/api/v1/auth/mode` failed (e.g., when VS Code Live Server on `:5500` targeted `:8000` with no backend listening, or when `credentials: "include"` conflicted with `single_user` CORS).
+  3. **Local manual email verification gap:** Without SMTP configured, `_DEV_OUTBOX` existed only in Python memory, giving manual browser testers no way to retrieve verification or password-reset tokens.
+- **Verified Fixes:**
+  - [frontend/css/pages.css](frontend/css/pages.css): Fixed selectors to `.shell.is-auth-screen` / `#app-shell.is-auth-screen` so `.sidebar`, `.topbar`, `.shell-backdrop`, and `.status-banner` are hidden (`display: none !important`) and the auth card is centered full-width.
+  - [frontend/index.html](frontend/index.html), [frontend/js/pages/auth.js](frontend/js/pages/auth.js), [frontend/js/shell.js](frontend/js/shell.js): Start `#app-shell` in `is-auth-screen` with `#app-sidebar`/`#app-topbar` hidden by default; clear and hide shell chrome in `renderAuthShell()`; restore them in `renderShell()`; add actionable `"Verify now"` / `"Enter verification token"` links on auth forms.
+  - [frontend/js/state.js](frontend/js/state.js), [frontend/js/router.js](frontend/js/router.js), [frontend/js/api.js](frontend/js/api.js): Default `authMode` to `"jwt"` (fail-closed), redirect unauthenticated `/` directly to `#/login`, redirect authenticated users away from `#/login`/`#/register`, select `credentials: "same-origin"` for `/auth/mode` and `single_user` requests, and convert `fetch` `TypeError` into a clear `network_error` showing the target `API_BASE_URL`.
+  - [backend/app/core/email.py](backend/app/core/email.py): In non-production without SMTP, mirror captured dev/test emails to gitignored `data/tmp/dev_outbox.txt` (never in production, API responses, or logs).
+- **Verification & Actual Output:**
+  - `node --check` (all `frontend/js/**/*.js`) + `node --test frontend/tests/*.test.mjs`: `11 passed, 0 failed`.
+  - `ruff check .` (clean), `ruff format --check .` (`156 files already formatted`), `mypy app` (`0 issues` in 98 files).
+  - `pytest -q --tb=short tests/api/test_auth.py tests/api/test_frontend_shell.py tests/security/test_sec1_isolation.py tests/security/test_sec5_security.py`: `8 passed in 41.14s`.
+  - `npx playwright test tests/e2e/01_navigation_shell.spec.mjs`: `1 passed`.
+  - Live Chrome verification against `http://127.0.0.1:8000/` (`ENVIRONMENT=test`, `AUTH_MODE=jwt`, `intellilearn_test`) and Live Server `http://127.0.0.1:5500/frontend/index.html`: root redirects to `#/login`, sidebar & topbar completely hidden (`display: none`, `hidden=true`), registration + login + sign-out succeed with 0 JS/CORS/fetch errors, and dev verification email recorded in `data/tmp/dev_outbox.txt`.
+- **Technical Debt / Reuse Notes:** Reused existing `renderAuthShell`, `renderShell`, and `_DEV_OUTBOX`; no new dependencies added.
+
+## 2026-12-16 — Controlled Refinement Stage 1: Multi-User Data Isolation (`intellilearn_functional_debugging_ui`)
+- **Baseline Recorded:** `alembic current` at `0004_global_planner_availability (head)`, `ruff check .` clean, `node --test` `11/11`, baseline `pytest` `116 passed, 6 failed, 1 skipped` (4 dirty `intellilearn_test` state failures, 1 hardcoded past date `2026-12-08` in `test_sec1_isolation.py`, 1 un-filtered course session in `test_learning_loop_e2e.py`).
+- **Root Causes Found:**
+  1. `Settings.auth_mode` and `.env.example` defaulted to `single_user`, while `users/router.py` still allowed `/auth/register` & `/auth/login` and `get_current_user()` ignored Bearer tokens in `single_user` mode — causing separate accounts to read/write `student@intellilearn.local`.
+  2. Cross-account nested ID leaks: `topics/service.py::set_prerequisites` returned `422` instead of `404` on foreign topic IDs; `materials/service.py::update_material` returned `422` on foreign topic IDs; `planner/service.py::add_manual_task` did not validate `material_id` ownership; `courses/service.py::get_owned_course` checked `Enrollment` without `Course.owner_id == user.id`; `global_service.py` and `analytics/service.py` lacked `404` checks on optional `course_id`/`topic_id` filters.
+  3. Frontend: `materials.js` `<a href>` PDF download omitted `Authorization: Bearer`; `shell.js` sign-out did not clear `currentCourse` or `sessionStorage`; `router.js` performed an unauthenticated `/auth/refresh` on initial `#/login` load causing a `401` console error.
+- **Fixes Applied:**
+  - `backend/app/core/config.py`, `.env.example`, `backend/tests/conftest.py`: Defaulted `auth_mode="jwt"` while keeping `test_settings` explicit `single_user` for legacy single-user unit tests.
+  - `backend/app/core/security.py`, `backend/app/modules/users/{router,service}.py`: Blocked `/auth/*` (`409`) and Bearer tokens (`401`) when `auth_mode == "single_user"`; verified email confirmation check on refresh.
+  - `backend/app/modules/{courses,topics,materials,planner,analytics}/*`: Enforced `Course.owner_id == user.id` and `404` across all nested resource references.
+  - `frontend/js/{state,api,shell,router}.js`, `frontend/js/pages/{auth,materials}.js`: Added `clearSessionState()`, `hasSessionHint()`, authenticated Blob PDF downloads, and `single_user` auth-route redirect.
+  - `backend/tests/security/test_sec1_isolation.py`, `backend/tests/integration/test_learning_loop_e2e.py`, `backend/tests/integration/test_global_planner.py`, `frontend/tests/e2e/08_two_account_isolation.spec.mjs`, `frontend/playwright*.config.mjs`: Added mandatory `alice.sec@intellilearn.test` & `bob.sec@intellilearn.test` API + browser tests and fixed date/DB hygiene issues.
+- **Verification & Output:** `ruff check/format` (151 files clean), `mypy app` (98 files clean), `pytest -q --tb=short` (`124 passed, 1 skipped`), `node --check` & `node --test` (`11/11`), `npx playwright test --config=playwright.jwt.config.mjs` (`1 passed`, 0 console/network errors).
+- **Reuse / Refactoring:** Reused `get_owned_course`, centralized `clearSessionState()`, and `_require_jwt_mode` without adding new dependencies.
+
+## 2026-12-16 — Controlled Refinement Stage 2: Eliminate Generic "General" Topic Fallback (`intellilearn_functional_debugging_ui`)
+- **Root Causes Found:**
+  1. `courses/service.py::create_course` seeded `Topic(title="General", is_default=True)`, and `materials.js` defaulted uploads to `General`, while `topics`, `analytics`, `planner`, `study-partner`, and `quizzes` displayed unused placeholder `General` alongside extracted topics.
+  2. Multi-topic PDFs stored only one `Material.topic_id`, while `CourseRetriever`, `quizzes/service.py`, `quiz_generation.py`, `recommendations/service.py`, `planner/service.py`, and `quizzes.js` checked only `Material.topic_id`—leaving secondary topics from the same PDF appearing to have "no ready materials" or 0 chunks.
+  3. `topic_classifier.py::_looks_like_heading` missed 1-word headings, `Unit I:` prefixes, trailing colons, and mixed-case titles with minor prepositions; `_derive_fallback_title` generated arbitrary sentence snippets instead of flagging ambiguous documents for review; `materials.js` lacked a "Review & assign topic" flow with extracted excerpts.
+- **Fixes Applied:**
+  - `backend/app/rag/topic_classifier.py`, `backend/app/rag/ingestion.py`: Improved heading extraction, returned `[]` for sparse/unclassifiable text with explicit `classification_summary` (`needs_review` + `reason`), recorded `topic_ids`/`topic_titles` in `classification_summary`, and added `reclassify_general_materials(...)` preserving IDs and history.
+  - `backend/app/rag/retriever.py`, `backend/app/ai/workflows/quiz_generation.py`, `backend/app/modules/{topics,materials,quizzes,analytics,planner,recommendations}/*`: Scoped queries via `DocumentChunk.topic_id`, `Topic.source_pages`, and `Material.classification_summary`, added `TopicOut.has_ready_content` + `include_default` query option, filtered unused placeholder `General` in Analytics/Planner/Recommendations/Topics, and synced chunk topics on manual `PATCH /materials/{id}`.
+  - `frontend/js/shell.js`, `frontend/js/pages/{materials,course-overview,study-partner,quizzes,plan,timetable}.js`: Added shared `filterDisplayTopics(...)`, defaulted uploads to `"Auto-detect topics from PDF"`, added `"Review & assign topic"` modal showing extracted text + existing/new topic assignment, and enabled multi-topic PDFs in Quizzes/Study Partner.
+- **Verification:** `ruff check/format` (151 files clean), `mypy app` (98 files clean), `pytest` (`7 passed` on `test_topic_classification.py` + `test_topic_intelligence.py`, `15 passed` across Stage 2 suite), `node --check` & `node --test` (`11/11`).
+
+
+## 2026-12-16 — Controlled Refinement Stage 3: Actionable Adaptive Recommendations (`intellilearn_functional_debugging_ui`)
+- **Root Causes Found:**
+  1. `recommendations/service.py` emitted technical rationale strings (`"Deterministic rule-based & statistical baseline priorities"`, `"Phase A/B/C"`, `"{score:.2f} decay={...}"`) instead of student-friendly reasons, next actions, and explicit categories (`Start here`, `Strengthen fundamentals`, `Practice`, `Learn next`, `Revise`, `Challenge yourself`, `Exam preparation`).
+  2. Dependent topics with unmet prerequisites were scored without hard Phase A gating, allowing advanced topics to appear before foundations, and Study Partner questions risked reading as weakness without neutral phrasing.
+  3. Exam relevance evidence combined uploaded-material cues and web research into a single ambiguous summary, and `recommendations.js` required clicking Generate manually on initial load and did not expose an explicit external web exam evidence action.
+- **Fixes Applied:**
+  - `backend/app/modules/recommendations/{schemas,service}.py`: Added `material_exam_evidence` and `external_exam_evidence` dicts on `RecommendationOut`; replaced technical jargon with student-friendly explanations, actionable next steps, time/difficulty/prerequisite badges, neutral Study Partner signal tracking (`"Questions asked in Study Partner (exploration — not graded as weakness)"`), and `blocked_by_prereq` gating so dependent unassessed topics wait for foundations.
+  - `frontend/js/pages/recommendations.js`: Updated UI copy (no technical solver jargon), auto-generated initial recommendations when topics exist, mapped numeric complexity to difficulty labels, and added separated Uploaded-Material Evidence vs External Web Research Evidence display + explicit `"Check web exam evidence"` action.
+  - `backend/tests/integration/test_adaptive_recommendations.py`: Verified Phase A prerequisite exclusion, jargon-free explanations, separated exam evidence payloads, and neutral Study Partner signals.
+- **Verification & Output:** `ruff check app tests` & `ruff format --check app tests` (`151` files clean), `mypy app` (`98` source files clean), `pytest -v --tb=short tests/integration/test_adaptive_recommendations.py tests/integration/test_recommendations_and_planner.py tests/integration/test_learning_loop_e2e.py` (`4 passed`), `node --check js/pages/recommendations.js`, `node --test` (`11/11`).
+
+
+## 2026-12-16 — Controlled Refinement Stage 4: Unified Study Planner & Calendar (`intellilearn_functional_debugging_ui`)
+- **Root Causes Found:**
+  1. Subject Study Plan (`frontend/js/pages/plan.js`) read/wrote legacy `StudyPlan`/`StudyTask` tables while Global Timetable (`timetable.js`) read/wrote `GlobalStudySession`, causing duplicate scheduling systems, mismatched UIs, and `recommendations.js` / `course-overview.js` / `courses.js` still reading legacy `StudyPlan`.
+  2. `timetable.js` only displayed `"Today"`, `"Next 7 Days"`, and `"All Sessions"` lists rather than a true calendar with Day, 7-day Monday–Sunday Week, and Month views, previous/next date navigation, explicit Mon–Sat rest-day messaging, leap-year handling, or availability-change rescheduling previews.
+  3. `global_scheduler.py` did not subtract completed session minutes per topic or enforce strict chronological prerequisite slot ordering, and `adjust_global_timetable_from_today` deleted future `skipped` sessions and ignored browser-local `start_date`.
+- **Fixes Applied:**
+  - `backend/app/modules/planner/{global_schemas,global_scheduler,global_service}.py`: Subtracted completed session durations per topic, skipped already-mastered topics unless near an upcoming exam, enforced chronological prerequisite ordering across dates, preserved `skipped` sessions during `adjust_global_timetable_from_today`, added optional timezone-safe `start_date` (`±1` day), and allowed updating `session_type` on session edits.
+  - `frontend/js/ui/planner-calendar.js`, `frontend/js/pages/{timetable,plan,recommendations,course-overview,courses}.js`, `frontend/js/shell.js`, `frontend/css/pages.css`: Created shared calendar/planner engine (`renderUnifiedPlannerView`, `openAvailabilityModal`, `openAdjustPreviewModal`, `findNextFreeGlobalSlot`) driving both `#/timetable` and `#/courses/:id/plan` (subject-filtered view) from `GlobalStudySession`; added Day, 7-day Mon–Sun Week (with explicit Mon–Sat notice), and Month grid views with leap-year boundaries, prev/today/next navigation, subject/type/status filters, conflict detection, previewable rescheduling after availability updates, global schedule context in New Subject modal, and `Add to Study Plan` scheduling directly into free global slots.
+  - `frontend/tests/planner_calendar.test.mjs`, `backend/tests/integration/test_global_planner.py`, `frontend/tests/e2e/{helpers.mjs,04_planner_recommendations_analytics.spec.mjs,07_global_timetable_and_evolution.spec.mjs}`: Added calendar/leap-year/conflict/slot tests, prerequisite & completed/skipped adjust assertions, idempotent E2E cleanup helper, and unified planner Playwright tests.
+- **Verification & Output:** `ruff check/format` (`151` files clean), `mypy app` (`98` source files clean), `pytest` (`6 passed in 9.80s` across `test_global_planner`, `test_recommendations_and_planner`, `test_learning_loop_e2e`, `test_two_account_e2e`, `test_api_contract`), `node --test` (`17/17`), Playwright (`2 passed in 24.2s` for `04` and `07`).
+
+
+## 2026-12-16 — Controlled Refinement Stage 5: Dashboard & UX Refinement (`intellilearn_functional_debugging_ui`)
+- **Fixes Applied:**
+  - `frontend/js/pages/courses.js`: Reorganized the Dashboard around `"What should I do today?"` with today's study progress bar (`todayDone/todayTotal` sessions & minutes), Mon–Sun weekly progress badge, Next Scheduled Session action card (with inline completion & calendar link), top Recommended Next Action card, Needs Attention cards (Overdue Sessions, Upcoming Exams with countdown days, Weak Topics needing revision), Upcoming Study Sessions, and compact summary metrics below the primary workflow.
+  - `frontend/js/shell.js`: Added accessible account/profile trigger in topbar (`topbar__account-btn`) and sidebar footer (`sidebar__prefs-btn`) displaying avatar initials, `display_name`, and email, a unified Account & Preferences popover with theme selector, workspace-mode-accurate `Account & Privacy` dialog, and Sign out button while keeping `.sidebar__signout-btn` and keeping auth routes free of authenticated chrome.
+  - `frontend/js/ui/planner-calendar.js`, `frontend/css/pages.css`: Replaced undefined `var(--border)` with `var(--border-hairline)` on auth styles, added Stage 5 dashboard/account styles, fixed `aria-required-children`/`aria-required-parent` on calendar containers (`role="region"`), and aligned `Previous` / `Next` accessible labels for WCAG 2.5.3 `label-content-name-mismatch`.
+- **Verification & Output:** `node --check` cleanly checked `shell.js` & `courses.js`, `node --test` (`17/17`), Playwright (`01_navigation_shell`, `04_planner_recommendations_analytics`, `05_responsive_all_viewports`, `06_accessibility_axe` in Paper Light & Graphite Dark across 7 pages, `07_global_timetable_and_evolution`) all passed with 0 console errors, 0 failed requests, and 0 critical/serious `axe-core` violations.
+
+
+## 2026-12-16 — Controlled Refinement Stage 6: Final Security & Product Acceptance (`intellilearn_functional_debugging_ui`)
+- **Final Stage 6 Fixes Applied:**
+  - `backend/app/rag/ingestion.py`: When a user explicitly uploads a PDF to a manual non-default topic (`not current_topic.is_default`), preserved document provenance in `current_topic.source_pages` so quizzes and retrieval on that explicit topic see the uploaded material while keeping Auto-detect multi-topic chunk isolation intact.
+  - `backend/tests/security/test_sec1_isolation.py`: Added transactional pre-cleanup of synthetic `alice.sec@intellilearn.test` & `bob.sec@intellilearn.test` inside `db_tx` so API isolation tests remain deterministic after running Playwright JWT tests.
+  - `frontend/js/shell.js`: Passed `sectionLabel || "My subjects"` to topbar breadcrumb for non-course routes (shows `Global Timetable` cleanly on `#/timetable`).
+  - `docs/MANUAL_SECURITY_TESTING_GUIDE.md`, `frontend/tests/e2e/05_responsive_all_viewports.spec.mjs`, `backend/tests/TRACEABILITY.md`: Updated security guide (`B-1`, `G-1`, `G-2`), added Global Timetable screenshot & overflow coverage across `1440x900`, `1366x768`, `768x1024`, and `390x844` in both Paper Light & Graphite Dark, and recorded Stage 1–6 traceability rows.
+- **Complete Final Verification Gate (after last edit):**
+  - `alembic check`: `No new upgrade operations detected.` (`0004_global_planner_availability (head)`).
+  - `ruff check app tests` & `ruff format --check app tests`: `All checks passed!` (`151 files already formatted`).
+  - `mypy app`: `Success: no issues found in 98 source files`.
+  - `pytest -q --tb=short`: `126 passed, 1 skipped in 63.92s` (single skip is opt-in `@pytest.mark.live` Groq check).
+  - `node --check` (all `frontend/js/**/*.js`): clean; `node --test`: `17 passed, 0 failed`.
+  - `npx playwright test --reporter=list`: `7 passed (1.0m)` (`01_navigation_shell`, `02_study_partner_and_materials`, `03_quizzes_and_explanation`, `04_planner_recommendations_analytics`, `05_responsive_all_viewports`, `06_accessibility_axe`, `07_global_timetable_and_evolution`).
+  - `npx playwright test --config=playwright.jwt.config.mjs --reporter=list`: `1 passed (13.4s)` (`08_two_account_isolation`).
+- **Known Limitations:**
+  - Live external Groq LLM calls (`@pytest.mark.live`) and SMTP email delivery were verified with fake/dev providers (`FakeLLMProvider`, `dev_outbox.txt`) in this offline/test environment; production rollout requires valid `.env` settings (`ENVIRONMENT=production`, `AUTH_MODE=jwt`, strong `JWT_SECRET_KEY`, `COOKIE_SECURE=true`, SMTP credentials, and `LLM_PROVIDER=groq`).
+- **Final Acceptance Status:** **APPROVED FOR HUMAN ACCEPTANCE TESTING**
+
+---
+## Targeted UX & Authentication Fixes (Issues 1–5) — Verification & Stabilization
+- **Date:** 2026-12-16
+- **Branch / Worktree:** `intellilearn_functional_debugging_ui` (`C:\Users\hp\.gemini\antigravity\worktrees\IntelliLearn\intellilearn_functional_debugging_ui`)
+- **Summary of Fixes:**
+  1. **Issue 1 (Weekly Timetable Session Cards):** Added `abbreviateSubject()`, `{ compact: true }` single primary action + `<details class="session-context-menu">` `•••` menu, compact Week tile CSS, status styling, and responsive Mon–Sun scroll/jumper layout (`planner-calendar.js`, `pages.css`, `04_planner_recommendations_analytics.spec.mjs`).
+  2. **Issue 2 (Analytics & Topic Mastery):** Added `summarizeAndSelectWeakestTopics(topics, limit = 5)` and `summarizeTrend(points)`, replaced duplicated table/list with 4 summary KPIs, prominent top-5 weakest/revision topics, collapsed `"View all topics"` disclosure, and trend badge (`analytics.js`, `analytics_summary.test.mjs`).
+  3. **Issue 3 (Email Verification):** Added `is_local_outbox_active()`, `list_dev_outbox_items()`, `email_delivery_mode` in `AuthModeOut`/`RegisterOut`, non-production `/api/v1/auth/dev-outbox` (`404` when `environment == "production"`, `smtp_host` set, or non-JWT), `smtplib.SMTPException`/`OSError` -> `503 email_delivery_failed` preserving unverified accounts, auto-verify `?token=` handling, and clear local-outbox UI panel (`email.py`, `users/*`, `api.js`, `auth.js`, `pages.css`, `test_auth.py`).
+  4. **Issue 4 (Sign Out Accessibility):** Added prominent `.account-menu__signout-btn` at the top of `#prefs-popover`, `▾` trigger affordance, `async signOutCurrentSession()` clearing shell/state/cookie + `window.location.replace("#/login")`, and `pageshow` BFCache cleanup (`shell.js`, `router.js`, `pages.css`, `08_two_account_isolation.spec.mjs`).
+  5. **Issue 5 (Auth-First `index.html`):** Replaced generic `Loading IntelliLearn…` shell with centered auth-card `Checking session…`, `#/login` default, `setPostLoginRedirect`/`consumePostLoginRedirect` deep-link restore, public `#/register` & `#/verify-email`, and mid-session `401` refresh failure redirect (`index.html`, `state.js`, `router.js`, `api.js`, `auth.js`, `08_two_account_isolation.spec.mjs`).
+  6. **Seeded Test-DB Compatibility Fixes:** Scoped user/course/cascade assertions in `test_study_partner.py`, `test_courses_topics.py`, `test_health.py`, and `test_db_constraints.py` so pre-existing UAT rows in `intellilearn_test` coexist cleanly with the automated test suite.
+- **Verification Executed (after final edit):**
+  - `alembic check`: clean (`No new upgrade operations detected.`)
+  - `ruff check app tests` & `ruff format --check app tests`: passed (`151 files already formatted`)
+  - `mypy app`: passed (`Success: no issues found in 98 source files`)
+  - `pytest -q --tb=short`: `127 passed, 1 skipped in 73.52s`
+  - `node --check` on all JS files under `frontend/js`: passed
+  - `node --test tests\composer_keyboard.test.mjs tests\sanitize.test.mjs tests\planner_calendar.test.mjs tests\analytics_summary.test.mjs`: `19 passed, 0 failed`
+  - Playwright standard (`npx playwright test --reporter=list`): `7 passed` (`01`–`07`)
+  - Playwright JWT (`npx playwright test --config=playwright.jwt.config.mjs --reporter=list`): `2 passed` (`08_two_account_isolation.spec.mjs`)
+- **Known Environment Limitation (Separate from Code Defects):** `ENVIRONMENT=test` has no `SMTP_HOST` credentials configured, so outgoing verification messages use the local development outbox (`data/tmp/dev_outbox.txt` and `GET /api/v1/auth/dev-outbox`). Production SMTP delivery activates with real SMTP settings; development inspection remains strictly blocked (`404`) in production.
+
+---
+## Final UX Consistency, Authentication Routing & Release Readiness Pass
+- **Date:** 2026-12-16
+- **Branch / Worktree:** `intellilearn_functional_debugging_ui` (`C:\Users\hp\.gemini\antigravity\worktrees\IntelliLearn\intellilearn_functional_debugging_ui`)
+- **Supported Runtime Configuration:** FastAPI on `http://127.0.0.1:8010/` (`SERVE_FRONTEND=true`, `AUTH_MODE=jwt`, `ENVIRONMENT=test`, PostgreSQL DB `intellilearn_test`). Static Live Preview (`:5500`) and `file://` are explicitly blocked as unsupported origins.
+- **Root Causes & Fixes:**
+  1. **Weekly Timetable:** Compact Week tiles still rendered multi-row metadata and always-visible buttons. Converted Week view to Month-like compact `.calendar-week-item` rows with expandable inline `.calendar-week-detail` panels inside each day column, `Open day` navigation, `Complete`/`Reopen`, and `•••` More actions (`Edit / reschedule`, `Skip session`, `Open Material`, `Open Quiz`, `Delete`) (`planner-calendar.js`, `pages.css`, `04_planner_recommendations_analytics.spec.mjs`).
+  2. **Analytics Consistency:** Confirmed single `renderAnalyticsPage` source file (`analytics.js`); eliminated stale ES module browser caching by adding `Cache-Control: no-cache` on static frontend responses (`main.py`, verified in `test_frontend_shell.py`) and removing the `:5500 -> :8000` (`single_user`) fallback (`config.js`).
+  3. **Duplicate Sign Out:** Removed persistent `.sidebar__signout-btn` and modal Sign out button in `shell.js`; retained one dedicated `.account-menu__signout-btn` inside `#prefs-popover` accessible from both sidebar identity footer and topbar account button (`shell.js`, `08_two_account_isolation.spec.mjs`).
+  4. **Selector Underline:** Replaced `.subnav` bottom border with `.calendar-view-tabs` inside `.calendar-toolbar` (`planner-calendar.js`, `pages.css`, `04_planner_recommendations_analytics.spec.mjs`).
+  5. **Auth-First Entry Points:** Removed `5500 -> 8000` redirect and failed closed on `port 5500` / `file://` (`getUnsupportedOriginReason` in `config.js`, `renderUnsupportedOriginPage` in `auth.js`); added `DOMContentLoaded` boot guard + post-logout `popstate` guard + `lastSignedInUserId` validation on `postLoginRedirect` (`router.js`, `state.js`, `api.js`, `auth.js`).
+- **Verification Executed (after final edit):**
+  - `alembic check`: clean (`No new upgrade operations detected.`)
+  - `ruff check app tests` & `ruff format --check app tests`: `All checks passed!`, `151 files already formatted`
+  - `mypy app`: `Success: no issues found in 98 source files`
+  - `pytest -q --tb=short`: `127 passed, 1 skipped in 123.90s`
+  - `node --check` on all `frontend/js/**/*.js`: passed
+  - `node --test tests\composer_keyboard.test.mjs tests\sanitize.test.mjs tests\planner_calendar.test.mjs tests\analytics_summary.test.mjs`: `20 passed, 0 failed`
+  - Playwright standard (`01`–`07`): `7 passed`
+  - Playwright JWT (`08`): `2 passed`
+- **Known Limitations:** `ENVIRONMENT=test` has no real `SMTP_HOST` configured, so registration verification emails use the non-prod development outbox (`data/tmp/dev_outbox.txt` / `/api/v1/auth/dev-outbox`). External pre-existing `:8000` server runs separately outside this task's supported JWT entry point.

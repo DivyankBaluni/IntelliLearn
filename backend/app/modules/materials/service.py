@@ -295,12 +295,36 @@ def update_material(
 
     if "topic_id" in payload.model_fields_set and payload.topic_id is not None:
         target_topic = db.get(Topic, payload.topic_id)
-        if target_topic is None or target_topic.course_id != material.course_id:
+        if target_topic is None:
+            raise NotFoundError("Topic not found.")
+        get_owned_course(db, user, target_topic.course_id)
+        if target_topic.course_id != material.course_id:
             raise ValidationFailedError(
                 "Target topic must belong to the same course.",
                 code="invalid_topic",
             )
+        prev_topic = db.get(Topic, material.topic_id)
         material.topic_id = target_topic.id
+        if target_topic.classification_status == "needs_review":
+            target_topic.classification_status = "user_confirmed"
+        # Reassign chunks that had no topic or were tied to the old/default placeholder topic
+        chunks = list(
+            db.execute(select(DocumentChunk).where(DocumentChunk.material_id == material.id))
+            .scalars()
+            .all()
+        )
+        for ch in chunks:
+            if ch.topic_id is None or (prev_topic is not None and prev_topic.is_default):
+                ch.topic_id = target_topic.id
+        summary = dict(material.classification_summary or {})
+        summary["status"] = "user_confirmed"
+        summary["primary_topic_id"] = str(target_topic.id)
+        summary["primary_topic_title"] = target_topic.title
+        summary["requires_manual_assignment"] = False
+        if not summary.get("topic_titles"):
+            summary["topic_titles"] = [target_topic.title]
+            summary["topic_ids"] = [str(target_topic.id)]
+        material.classification_summary = summary
 
     if "title" in payload.model_fields_set and payload.title is not None:
         material.title = payload.title

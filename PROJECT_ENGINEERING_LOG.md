@@ -574,3 +574,21 @@ Chronological engineering history of IntelliLearn from initial scaffold through 
   - Playwright standard (`01`–`07`): `7 passed`
   - Playwright JWT (`08`): `2 passed`
 - **Known Limitations:** `ENVIRONMENT=test` has no real `SMTP_HOST` configured, so registration verification emails use the non-prod development outbox (`data/tmp/dev_outbox.txt` / `/api/v1/auth/dev-outbox`). External pre-existing `:8000` server runs separately outside this task's supported JWT entry point.
+
+
+---
+## Final Polish, Mobile QA & Release Candidate Verification
+- **Date:** 2026-12-17
+- **Branch / Baseline:** `main` @ `3288b4a22c9633725e927928dc04e6a5a153cf0f`
+- **Target Runtime:** `http://127.0.0.1:8010` (`ENVIRONMENT=test`, `AUTH_MODE=jwt`, PostgreSQL DB `intellilearn_test`)
+- **Fixes Implemented (Verified):**
+  1. **Topic Count Consistency (Issue 1):** Added `countDisplayTopics()` and `formatTopicCountLabel()` in `frontend/js/shell.js`; updated `frontend/js/pages/course-overview.js` (`flatTopics.length`) and `frontend/js/pages/courses.js` so empty courses consistently show `0 topics` in Dashboard and `0` in Course Overview while excluding the hidden default `General` placeholder.
+  2. **Responsive Subject Nav & 7-Day Planner (Issue 2):** Added `@media (max-width: 768px)` wrapped pill layout for `.subject-nav` in `frontend/css/base.css` and updated `.calendar-week-grid` in `frontend/css/pages.css` to a 2-column grid (`<= 1120px`) and 1-column stack (`<= 639px`) with `overflow-x: visible`, preserving all 7 days with zero horizontal scrolling.
+  3. **Form Accessibility & Autocomplete (Issue 3):** Added `id`/`name` to filter and modal `<select>` elements in `frontend/js/ui/planner-calendar.js`, `frontend/js/pages/quizzes.js`, and `frontend/js/pages/study-partner.js`; added `autocomplete="new-password"` to `#auth-reset-pw`, `autocomplete="email"`/`one-time-code`, and `name` attributes in `frontend/js/pages/auth.js`.
+  4. **Unit Tests:** Added `frontend/tests/topic_count_and_a11y.test.mjs` and updated `frontend/package.json` `test:unit`.
+- **Verification Executed (after final edit):**
+  - `node --check` on all modified JS files: passed
+  - `npm run test:unit` (in `frontend/`): `25 passed, 0 failed`
+  - `pytest backend/tests/unit/test_config.py backend/tests/unit/test_models.py backend/tests/unit/test_smoke.py backend/tests/api/test_courses_topics.py -q`: `20 passed in 22.79s`
+  - Playwright 4-viewport (`1440×900`, `768×1024`, `390×844`, `360×800`) × 2-theme (`light`, `dark`) verification (`44` checks): `0` page-level overflows, `0` `.subject-nav` overflows, `0` `.calendar-week-scroll` overflows, `0` `<select>`s missing `id`/`name`, `0` console/page errors, `0` HTTP `500`s.
+  - Full acceptance report recorded in `docs/FINAL_ACCEPTANCE_REPORT.md`.

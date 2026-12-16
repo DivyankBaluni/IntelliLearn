@@ -416,7 +416,7 @@ export async function renderCourseOverviewPage(root, courseId) {
         el(
           "div",
           { className: "stats-row" },
-          el("div", { className: "card" }, el("div", { className: "stat-card__label" }, "Topics"), el("div", { className: "stat-card__value tabular-nums" }, String(progress.topics_total))),
+          el("div", { className: "card" }, el("div", { className: "stat-card__label" }, "Topics"), el("div", { className: "stat-card__value tabular-nums" }, String(flatTopics.length))),
           el("div", { className: "card" }, el("div", { className: "stat-card__label" }, "Materials Ready"), el("div", { className: "stat-card__value tabular-nums" }, `${progress.materials_ready}/${progress.materials_total}`)),
           el("div", { className: "card" }, el("div", { className: "stat-card__label" }, "Mastered Topics"), el("div", { className: "stat-card__value tabular-nums" }, String(progress.topics_mastered))),
           el(

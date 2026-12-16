@@ -441,7 +441,7 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
 
       const modeSelect = el(
         "select",
-        { id: "sp-mode", className: "select sp-composer__select", "aria-label": "Mode" },
+        { id: "sp-mode", name: "mode", className: "select sp-composer__select", "aria-label": "Mode" },
         el("option", { value: "qa", selected: !handoff }, "Grounded Q&A"),
         el("option", { value: "explain", selected: Boolean(handoff) }, "Explain simply"),
       );
@@ -451,7 +451,7 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
       );
       const topicSelect = el(
         "select",
-        { id: "sp-topic", className: "select sp-composer__select", "aria-label": "Topic scope" },
+        { id: "sp-topic", name: "topic_id", className: "select sp-composer__select", "aria-label": "Topic scope" },
         el("option", { value: "" }, "All topics"),
         ...visibleTopics.map((t) =>
           el("option", { value: t.id, selected: handoff?.topicId === t.id }, t.title),
@@ -459,7 +459,7 @@ export async function renderStudyPartnerPage(root, courseId, initialConvId = nul
       );
       const materialSelect = el(
         "select",
-        { id: "sp-material", className: "select sp-composer__select", "aria-label": "Material scope" },
+        { id: "sp-material", name: "material_id", className: "select sp-composer__select", "aria-label": "Material scope" },
         el("option", { value: "" }, "All ready materials"),
         ...readyMaterials.map((m) => el("option", { value: m.id }, m.title)),
       );

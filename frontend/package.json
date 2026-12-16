@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:unit": "node --test tests/composer_keyboard.test.mjs tests/sanitize.test.mjs",
+    "test:unit": "node --test tests/composer_keyboard.test.mjs tests/sanitize.test.mjs tests/analytics_summary.test.mjs tests/planner_calendar.test.mjs tests/topic_count_and_a11y.test.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

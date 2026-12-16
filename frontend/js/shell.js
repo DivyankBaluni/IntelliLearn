@@ -641,6 +641,15 @@ export function filterDisplayTopics(topics, keepIds = new Set()) {
   });
 }
 
+export function countDisplayTopics(topics, keepIds = new Set()) {
+  return flattenTopics(filterDisplayTopics(topics, keepIds)).length;
+}
+
+export function formatTopicCountLabel(count) {
+  const safeCount = Number.isFinite(Number(count)) ? Math.max(0, Number(count)) : 0;
+  return `${safeCount} ${safeCount === 1 ? "topic" : "topics"}`;
+}
+
 export function announcePage(pageTitle, subjectTitle = null) {
   document.title = subjectTitle
     ? `${pageTitle} - ${subjectTitle} - IntelliLearn`

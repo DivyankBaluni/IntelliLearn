@@ -422,7 +422,7 @@ export async function renderQuizzesPage(root, courseId) {
       const isTopicReady = (t) => Boolean(t.has_ready_content) || readyTopicIds.has(t.id);
       const topicSelect = el(
         "select",
-        { id: "qz-topic", className: "select" },
+        { id: "qz-topic", name: "topic_id", className: "select" },
         el("option", { value: "" }, "All topics"),
         ...visibleTopics.map((t) =>
           el(
@@ -434,7 +434,7 @@ export async function renderQuizzesPage(root, courseId) {
       );
       const materialSelect = el(
         "select",
-        { id: "qz-material", className: "select" },
+        { id: "qz-material", name: "material_id", className: "select" },
         el("option", { value: "" }, "All ready materials"),
         ...readyMaterials.map((m) => el("option", { value: m.id }, m.title)),
       );
@@ -464,7 +464,7 @@ export async function renderQuizzesPage(root, courseId) {
       });
       const diffSelect = el(
         "select",
-        { id: "qz-diff", className: "select" },
+        { id: "qz-diff", name: "difficulty", className: "select" },
         el("option", { value: "mixed" }, "Mixed"),
         el("option", { value: "easy" }, "Easy"),
         el("option", { value: "medium" }, "Medium"),

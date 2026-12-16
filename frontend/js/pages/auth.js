@@ -82,6 +82,7 @@ export function renderLoginPage(root) {
   const errorBox = el("div", { className: "auth-error", role: "alert", hidden: true });
   const emailInput = el("input", {
     id: "auth-login-email",
+    name: "email",
     type: "email",
     className: "input",
     autocomplete: "email",
@@ -90,6 +91,7 @@ export function renderLoginPage(root) {
   });
   const passwordInput = el("input", {
     id: "auth-login-password",
+    name: "password",
     type: "password",
     className: "input",
     autocomplete: "current-password",
@@ -286,6 +288,7 @@ export function renderRegisterPage(root) {
       : null;
   const nameInput = el("input", {
     id: "auth-reg-name",
+    name: "display_name",
     type: "text",
     className: "input",
     autocomplete: "name",
@@ -294,6 +297,7 @@ export function renderRegisterPage(root) {
   });
   const emailInput = el("input", {
     id: "auth-reg-email",
+    name: "email",
     type: "email",
     className: "input",
     autocomplete: "email",
@@ -302,6 +306,7 @@ export function renderRegisterPage(root) {
   });
   const passwordInput = el("input", {
     id: "auth-reg-password",
+    name: "password",
     type: "password",
     className: "input",
     autocomplete: "new-password",
@@ -394,8 +399,10 @@ export function renderVerifyEmailPage(root) {
   const outboxBox = el("div", { className: "card card--info auth-outbox-box", hidden: true });
   const tokenInput = el("input", {
     id: "auth-verify-token",
+    name: "token",
     type: "text",
     className: "input",
+    autocomplete: "one-time-code",
     value: initialToken,
     required: true,
     placeholder: "Paste verification token",
@@ -441,8 +448,10 @@ export function renderVerifyEmailPage(root) {
 
   const resendEmail = el("input", {
     id: "auth-resend-email",
+    name: "email",
     type: "email",
     className: "input",
+    autocomplete: "email",
     value: initialEmail,
     required: true,
     placeholder: "Email to resend verification",
@@ -522,8 +531,10 @@ export function renderForgotPasswordPage(root) {
   const outboxBox = el("div", { className: "card card--info auth-outbox-box", hidden: true });
   const emailInput = el("input", {
     id: "auth-forgot-email",
+    name: "email",
     type: "email",
     className: "input",
+    autocomplete: "email",
     required: true,
     placeholder: "student@university.edu",
   });
@@ -580,16 +591,20 @@ export function renderResetPasswordPage(root) {
   const successBox = el("div", { className: "auth-success", role: "status", hidden: true });
   const tokenInput = el("input", {
     id: "auth-reset-token",
+    name: "token",
     type: "text",
     className: "input",
+    autocomplete: "one-time-code",
     value: params.get("token") || "",
     required: true,
     placeholder: "Paste reset token",
   });
   const pwInput = el("input", {
     id: "auth-reset-pw",
+    name: "new_password",
     type: "password",
     className: "input",
+    autocomplete: "new-password",
     minLength: 12,
     required: true,
     placeholder: "New passphrase (12+ characters)",

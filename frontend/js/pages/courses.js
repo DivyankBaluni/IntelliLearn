@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { setState } from "../state.js";
 import { clearEl, el } from "../sanitize.js";
-import { announcePage, refreshSidebarData, renderShell } from "../shell.js";
+import { announcePage, countDisplayTopics, formatTopicCountLabel, refreshSidebarData, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { formatLocalIsoDate, getWeekDates, isSessionOverdue, parseIsoDate } from "../ui/planner-calendar.js";
@@ -295,14 +295,19 @@ export async function renderCoursesPage(root) {
       const [perCourseSummaries, globalAllRes, avail] = await Promise.all([
         Promise.all(
           sortedCourses.map(async (c) => {
-            const [overview, recs] = await Promise.all([
+            const [overview, recs, topicsRes] = await Promise.all([
               api.getAnalyticsOverview(c.id).catch(() => null),
               api.listRecommendations(c.id, "active").catch(() => ({ items: [] })),
+              api.listTopics(c.id, true).catch(() => null),
             ]);
+            const displayTopicCount = topicsRes
+              ? countDisplayTopics(topicsRes.items)
+              : c.counts.topics;
             return {
               course: c,
               overview,
               topRec: (recs.items || [])[0] || null,
+              displayTopicCount,
             };
           }),
         ),
@@ -598,6 +603,10 @@ export async function renderCoursesPage(root) {
         ),
       );
 
+      const topicCountByCourseId = new Map(
+        perCourseSummaries.map((s) => [s.course.id, s.displayTopicCount]),
+      );
+
       const grid = el("div", { className: "course-grid" });
 
       const renderFilteredGrid = () => {
@@ -638,7 +647,7 @@ export async function renderCoursesPage(root) {
             el(
               "div",
               { className: "course-card__meta" },
-              el("span", {}, `${course.counts.topics} topics`),
+              el("span", {}, formatTopicCountLabel(topicCountByCourseId.get(course.id) ?? course.counts.topics)),
               el("span", {}, `${course.counts.materials} materials`),
               el("span", {}, readyLabel),
             ),

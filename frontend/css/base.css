@@ -319,6 +319,31 @@ a:hover {
   border-bottom-color: var(--accent);
 }
 
+@media (max-width: 768px) {
+  .subject-nav {
+    flex-wrap: wrap;
+    height: auto;
+    overflow-x: visible;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .subject-nav__link {
+    height: auto;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-bottom: none;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+  }
+
+  .subject-nav__link.is-active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+}
+
 .status-banner[hidden] {
   display: none;
 }

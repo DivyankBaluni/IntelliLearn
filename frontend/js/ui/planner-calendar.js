@@ -488,7 +488,7 @@ export function openAvailabilityModal(avail, { hasSessions = false, todayIso = f
   const excDate = el("input", { id: "exc-date", type: "date", value: todayIso });
   const excKind = el(
     "select",
-    { id: "exc-kind" },
+    { id: "exc-kind", name: "exception_kind" },
     el("option", { value: "unavailable_day" }, "Unavailable whole day"),
     el("option", { value: "busy_block" }, "Busy time block"),
     el("option", { value: "free_block" }, "Extra free time block"),
@@ -654,7 +654,7 @@ function openSessionEditModal(sess, topicsForCourse, onSaved) {
   const endIn = el("input", { id: "edit-s-end", type: "time", required: true, value: fmtTime(sess.end_time) });
   const typeIn = el(
     "select",
-    { id: "edit-s-type" },
+    { id: "edit-s-type", name: "session_type" },
     ...["learning", "practice", "revision", "assessment"].map((st) =>
       el("option", { value: st, selected: sess.session_type === st }, st),
     ),
@@ -662,7 +662,7 @@ function openSessionEditModal(sess, topicsForCourse, onSaved) {
   const purposeIn = el("textarea", { id: "edit-s-purpose", rows: 2 }, sess.purpose || "");
   const topicIn = el(
     "select",
-    { id: "edit-s-topic" },
+    { id: "edit-s-topic", name: "topic_id" },
     ...(topicsForCourse || []).map((t) =>
       el("option", { value: t.id, selected: t.id === sess.topic_id }, t.title),
     ),
@@ -723,16 +723,16 @@ function openManualSessionModal(courses, fixedCourseId, defaultDate, onSaved) {
   const initialCourseId = fixedCourseId || courses[0].id;
   const courseSel = el(
     "select",
-    { id: "man-course", disabled: Boolean(fixedCourseId) },
+    { id: "man-course", name: "course_id", disabled: Boolean(fixedCourseId) },
     ...courses.map((c) => el("option", { value: c.id, selected: c.id === initialCourseId }, c.title)),
   );
-  const topicSel = el("select", { id: "man-topic" });
+  const topicSel = el("select", { id: "man-topic", name: "topic_id" });
   const dateIn = el("input", { id: "man-date", type: "date", required: true, value: defaultDate || formatLocalIsoDate() });
   const startIn = el("input", { id: "man-start", type: "time", required: true, value: "18:00" });
   const endIn = el("input", { id: "man-end", type: "time", required: true, value: "18:45" });
   const typeSel = el(
     "select",
-    { id: "man-type" },
+    { id: "man-type", name: "session_type" },
     el("option", { value: "learning" }, "learning"),
     el("option", { value: "practice" }, "practice"),
     el("option", { value: "revision" }, "revision"),
@@ -815,7 +815,7 @@ function openGenerateScheduleModal({ fixedCourseId, courses, todayIso, onGenerat
     ? el("input", { id: "gen-scope", type: "text", disabled: true, value: (courses.find((c) => c.id === fixedCourseId)?.title) || "Current subject" })
     : el(
         "select",
-        { id: "gen-scope" },
+        { id: "gen-scope", name: "scope_course_id" },
         el("option", { value: "" }, "All active subjects"),
         ...courses.map((c) => el("option", { value: c.id }, c.title)),
       );
@@ -1384,6 +1384,8 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
         ? el(
             "select",
             {
+              id: "calendar-filter-subject",
+              name: "subject_filter",
               "aria-label": "Filter by subject",
               value: subjectFilter,
               onChange: (e) => {
@@ -1399,6 +1401,8 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
       const typeSelect = el(
         "select",
         {
+          id: "calendar-filter-type",
+          name: "session_type_filter",
           "aria-label": "Filter by session type",
           value: typeFilter,
           onChange: (e) => {
@@ -1415,6 +1419,8 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
       const statusSelect = el(
         "select",
         {
+          id: "calendar-filter-status",
+          name: "status_filter",
           "aria-label": "Filter by status",
           value: statusFilter,
           onChange: (e) => {

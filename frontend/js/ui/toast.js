@@ -1,8 +1,21 @@
 import { el } from "../sanitize.js";
 
+export function clearToasts() {
+  const region = document.getElementById("toast-region");
+  if (!region) return;
+  while (region.firstChild) {
+    region.firstChild.remove();
+  }
+}
+
 export function showToast(message, type = "info", requestId = null) {
   const region = document.getElementById("toast-region");
   if (!region) return;
+
+  // DESIGN.md §8: cap toast stack at max 3 visible notifications
+  while (region.children.length >= 3) {
+    region.firstElementChild?.remove();
+  }
 
   const text = requestId ? `${message} (ref: ${requestId.slice(0, 8)})` : message;
   const dismissBtn = el(

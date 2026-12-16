@@ -23,9 +23,9 @@
   --success-soft: rgba(21, 105, 59, 0.12);
   --warn: #8a4b08;
   --warn-soft: rgba(138, 75, 8, 0.12);
-  --danger: #b3261e;
+  --danger: #9a1f18;
   --danger-ink: #ffffff;
-  --danger-soft: rgba(179, 38, 30, 0.12);
+  --danger-soft: rgba(154, 31, 24, 0.11);
 
   --scrim: rgba(28, 25, 23, 0.45);
   --shadow-overlay: 0 8px 24px rgba(28, 25, 23, 0.12);

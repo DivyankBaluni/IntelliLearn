@@ -170,10 +170,15 @@ export function renderLoginPage(root) {
   );
 }
 
-function renderLocalOutboxHelper(container, targetEmail = "", onSelectToken = null) {
+function renderLocalOutboxHelper(container, targetEmail = "", onSelectToken = null, options = {}) {
   if (getState().emailDeliveryMode !== "local_outbox") {
     return;
   }
+  const {
+    actionRoute = "verify-email",
+    actionLabel = "Verify account now",
+    matchReset = false,
+  } = options || {};
   clearEl(container);
   container.hidden = false;
   container.appendChild(el("strong", {}, "Local development outbox (SMTP not configured)"));
@@ -181,7 +186,7 @@ function renderLocalOutboxHelper(container, targetEmail = "", onSelectToken = nu
     el(
       "p",
       { className: "sp-source-item__meta" },
-      "No emails are sent to Gmail in local dev/test mode. Verification messages are captured here and in data/tmp/dev_outbox.txt.",
+      "No emails are sent to Gmail in local dev/test mode. Auth messages are captured here and in data/tmp/dev_outbox.txt.",
     ),
   );
   const itemsWrap = el("div", { className: "stack-sm mt-2" }, el("span", { className: "sp-source-item__meta" }, "Loading outbox…"));
@@ -191,14 +196,23 @@ function renderLocalOutboxHelper(container, targetEmail = "", onSelectToken = nu
     .getDevOutbox(targetEmail)
     .then((res) => {
       clearEl(itemsWrap);
-      const items = (res?.items || []).filter((it) => it.token);
+      const allItems = (res?.items || []).filter((it) => it.token);
+      const isResetItem = (it) =>
+        String(it?.verification_link || "").includes("reset-password") ||
+        String(it?.subject || "").toLowerCase().includes("reset");
+      const items = matchReset ? allItems.filter(isResetItem) : allItems;
       if (items.length === 0) {
         itemsWrap.appendChild(
-          el("p", { className: "sp-source-item__meta" }, "No captured verification token yet. Submit registration or Resend verification above."),
+          el("p", { className: "sp-source-item__meta" }, "No captured token yet. Submit the form above to generate one."),
         );
         return;
       }
       const latest = items[0];
+      const isReset = actionRoute === "reset-password" || isResetItem(latest);
+      const targetHash = isReset
+        ? `#/reset-password?token=${encodeURIComponent(latest.token)}`
+        : `#/verify-email?token=${encodeURIComponent(latest.token)}`;
+      const btnText = isReset && actionRoute === "reset-password" ? actionLabel : isReset ? "Reset password now" : actionLabel;
       const tokenCode = el("code", { className: "outbox-token-code" }, latest.token);
       const copyBtn = el(
         "button",
@@ -210,7 +224,7 @@ function renderLocalOutboxHelper(container, targetEmail = "", onSelectToken = nu
               if (navigator.clipboard?.writeText) {
                 await navigator.clipboard.writeText(latest.token);
               }
-              showToast("Verification token copied.", "success");
+              showToast("Token copied.", "success");
             } catch {
               showToast("Select and copy the token code directly.", "info");
             }
@@ -231,10 +245,10 @@ function renderLocalOutboxHelper(container, targetEmail = "", onSelectToken = nu
         : el(
             "a",
             {
-              href: `#/verify-email?token=${encodeURIComponent(latest.token)}`,
+              href: targetHash,
               className: "btn btn--primary btn--sm",
             },
-            "Verify account now",
+            btnText,
           );
       itemsWrap.appendChild(
         el(
@@ -503,7 +517,9 @@ export function renderVerifyEmailPage(root) {
 }
 
 export function renderForgotPasswordPage(root) {
+  const { emailDeliveryMode } = getState();
   const statusBox = el("div", { className: "auth-success", role: "status", hidden: true });
+  const outboxBox = el("div", { className: "card card--info auth-outbox-box", hidden: true });
   const emailInput = el("input", {
     id: "auth-forgot-email",
     type: "email",
@@ -521,9 +537,17 @@ export function renderForgotPasswordPage(root) {
         evt.preventDefault();
         submitBtn.disabled = true;
         try {
-          const res = await api.forgotPassword(emailInput.value.trim());
+          const email = emailInput.value.trim();
+          const res = await api.forgotPassword(email);
           statusBox.textContent = res.message;
           statusBox.hidden = false;
+          if (emailDeliveryMode === "local_outbox") {
+            renderLocalOutboxHelper(outboxBox, email, null, {
+              actionRoute: "reset-password",
+              actionLabel: "Reset password now",
+              matchReset: true,
+            });
+          }
         } catch (err) {
           showToast(err.message || "Request failed.", "error");
         } finally {
@@ -532,6 +556,7 @@ export function renderForgotPasswordPage(root) {
       },
     },
     statusBox,
+    outboxBox,
     el("label", { className: "field-label", for: "auth-forgot-email" }, "Email"),
     emailInput,
     submitBtn,

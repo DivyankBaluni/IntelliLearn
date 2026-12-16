@@ -173,7 +173,12 @@ def get_topics_analytics(
     }
     used_material_tids = {
         *(
-            db.execute(select(Material.topic_id).where(Material.course_id == course_id))
+            db.execute(
+                select(Material.topic_id).where(
+                    Material.course_id == course_id,
+                    Material.status == "ready",
+                )
+            )
             .scalars()
             .all()
         ),
@@ -200,7 +205,7 @@ def get_topics_analytics(
             has_non_default
             and topic.is_default
             and topic.title.strip().lower() == "general"
-            and tm is None
+            and (tm is None or tm.attempts_count == 0)
             and topic.id not in used_material_tids
         ):
             continue

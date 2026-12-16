@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { summarizeAndSelectWeakestTopics } from "../js/pages/analytics.js";
+import { computeTopicBarPct, summarizeAndSelectWeakestTopics } from "../js/pages/analytics.js";
 import { getUnsupportedOriginReason } from "../js/config.js";
+import { clearToasts, showToast } from "../js/ui/toast.js";
 
 test("summarizeAndSelectWeakestTopics surfaces 5 weakest assessed topics before unassessed", () => {
   const topics = [
@@ -49,5 +50,82 @@ test("getUnsupportedOriginReason rejects static port 5500 and file:// while allo
     assert.equal(getUnsupportedOriginReason(), null);
   } finally {
     globalThis.window = prevWindow;
+  }
+});
+
+test("computeTopicBarPct returns 0 for unassessed topics even when prior mastery_score is 0.5", () => {
+  assert.equal(computeTopicBarPct({ attempts_count: 0, mastery_score: 0.5 }), 0);
+  assert.equal(computeTopicBarPct({ attempts_count: 2, mastery_score: 0.5 }), 50);
+  assert.equal(computeTopicBarPct({ attempts_count: 3, mastery_score: 0.84 }), 84);
+});
+
+test("showToast enforces max 3 stack and clearToasts removes lingering toasts", () => {
+  const prevDocument = globalThis.document;
+  const children = [];
+  const makeNode = (tag) => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      children,
+      attributes: {},
+      textContent: "",
+      className: "",
+      addEventListener() {},
+      setAttribute(k, v) {
+        this.attributes[k] = String(v);
+      },
+      appendChild(child) {
+        children.push(child);
+      },
+      remove() {
+        const idx = children.indexOf(this);
+        if (idx >= 0) children.splice(idx, 1);
+      },
+      get firstChild() {
+        return children[0] || null;
+      },
+      get firstElementChild() {
+        return children[0] || null;
+      },
+    };
+    return node;
+  };
+  const region = makeNode("div");
+  try {
+    globalThis.document = {
+      getElementById(id) {
+        return id === "toast-region" ? region : null;
+      },
+      createElement(tag) {
+        return {
+          tagName: tag.toUpperCase(),
+          attributes: {},
+          className: "",
+          textContent: "",
+          _kids: [],
+          addEventListener() {},
+          setAttribute(k, v) {
+            this.attributes[k] = String(v);
+          },
+          appendChild(c) {
+            this._kids.push(c);
+          },
+          remove() {
+            const idx = children.indexOf(this);
+            if (idx >= 0) children.splice(idx, 1);
+          },
+        };
+      },
+      createTextNode(txt) {
+        return { textContent: String(txt) };
+      },
+    };
+    for (let i = 0; i < 5; i += 1) {
+      showToast(`Error ${i}`, "error");
+    }
+    assert.equal(children.length, 3);
+    clearToasts();
+    assert.equal(children.length, 0);
+  } finally {
+    globalThis.document = prevDocument;
   }
 });

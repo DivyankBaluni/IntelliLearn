@@ -203,7 +203,7 @@ def run_quiz_generation(
     temp_engine = None
     if session_factory is None:
         if settings.environment == "test":
-            temp_engine = create_engine(settings.database_url, pool_pre_ping=True, future=True)
+            temp_engine = create_engine(settings.test_database_url, pool_pre_ping=True, future=True)
             session_factory = sessionmaker(
                 bind=temp_engine, autoflush=False, autocommit=False, expire_on_commit=False
             )

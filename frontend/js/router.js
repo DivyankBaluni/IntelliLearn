@@ -19,6 +19,7 @@ import { renderStudyPartnerPage } from "./pages/study-partner.js";
 import { renderGlobalTimetablePage } from "./pages/timetable.js";
 import { clearEl, el } from "./sanitize.js";
 import { announcePage, closeDrawer, refreshSidebarData, renderShell } from "./shell.js";
+import { clearToasts } from "./ui/toast.js";
 import { clearSessionState, consumePostLoginRedirect, getState, hasSessionHint, setPostLoginRedirect, setState } from "./state.js";
 
 const PUBLIC_AUTH_ROUTES = new Set([
@@ -100,6 +101,7 @@ async function route() {
   const root = document.getElementById("app-root");
   if (!root) return;
   closeDrawer();
+  clearToasts();
 
   const unsupportedOriginMsg = getUnsupportedOriginReason();
   if (unsupportedOriginMsg) {

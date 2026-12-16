@@ -1384,20 +1384,23 @@
 
 .calendar-week-detail__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
 }
 
 .calendar-week-detail__title {
   font-size: 0.8125rem;
   line-height: 1.3;
   color: var(--text-primary);
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .calendar-week-detail__close {
   flex-shrink: 0;
+  margin-left: auto;
   min-height: 26px;
   padding: 2px 8px;
 }

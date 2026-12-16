@@ -181,3 +181,125 @@ def test_quiz_lifecycle_answer_hiding_grading_and_analytics(
     assert del_resp.status_code == 204
     db_session.delete(course)
     db_session.commit()
+
+
+def test_run_quiz_generation_uses_test_database_url_in_test_mode(
+    client: TestClient,
+    db_session: Session,
+    test_settings: Settings,
+    monkeypatch,
+) -> None:
+    """Verify run_quiz_generation uses test_database_url only in test mode."""
+    from app.core.enums import QuizStatus
+    from app.modules.quizzes.models import Quiz
+    from app.modules.quizzes.schemas import QuizCreate
+
+    me = client.get("/api/v1/users/me")
+    assert me.status_code == 200
+    user = db_session.get(User, uuid.UUID(me.json()["id"]))
+    assert user is not None
+    course, topic, _ = _seed_course_with_ready_material(db_session, user)
+
+    mismatched_cfg = test_settings.model_copy(
+        update={
+            "environment": "test",
+            "database_url": "postgresql+psycopg://testuser:pass@localhost:5432/non_test_db",
+            "test_database_url": test_settings.test_database_url,
+            "llm_provider": "fake",
+        }
+    )
+
+    try:
+        quiz = quiz_service.create_quiz_job(
+            db_session,
+            user,
+            course.id,
+            QuizCreate(num_questions=2, topic_id=topic.id),
+            mismatched_cfg,
+        )
+        # Must use test_database_url rather than database_url in test mode
+        quiz_service.run_quiz_generation(quiz.id, mismatched_cfg)
+        db_session.expire_all()
+        updated = db_session.get(Quiz, quiz.id)
+        assert updated is not None
+        assert updated.status == QuizStatus.READY.value
+
+        # Non-test mode delegates to get_session_factory() (settings.database_url)
+        called: list[str] = []
+        prod_cfg = test_settings.model_copy(update={"environment": "development"})
+
+        def _fake_factory():
+            called.append("get_session_factory")
+            return lambda: db_session
+
+        monkeypatch.setattr(quiz_service, "get_session_factory", _fake_factory)
+        monkeypatch.setattr(
+            quiz_service,
+            "_run_quiz_generation_with_factory",
+            lambda _qid, _cfg, _factory: called.append("ran"),
+        )
+        quiz_service.run_quiz_generation(quiz.id, prod_cfg)
+        assert called == ["get_session_factory", "ran"]
+    finally:
+        db_session.delete(course)
+        db_session.commit()
+
+
+def test_analytics_overview_excludes_default_general_when_only_failed_material_uses_it(
+    client, db_session
+):
+    from app.core.enums import MaterialStatus
+    from app.modules.materials.models import Material
+
+    me = client.get("/api/v1/users/me")
+    assert me.status_code == 200
+    user = db_session.get(User, uuid.UUID(me.json()["id"]))
+    assert user is not None
+
+    hdrs = {"X-IntelliLearn-Client": "web"}
+    c_res = client.post(
+        "/api/v1/courses",
+        json={"title": "Analytics Empty General Test"},
+        headers=hdrs,
+    )
+    assert c_res.status_code == 201
+    course_id = uuid.UUID(c_res.json()["id"])
+
+    try:
+        topics = client.get(f"/api/v1/courses/{course_id}/topics?tree=false").json()["items"]
+        general_topic = next(
+            t for t in topics if t["is_default"] and t["title"].lower() == "general"
+        )
+
+        t_res = client.post(
+            f"/api/v1/courses/{course_id}/topics",
+            json={"title": "CPU Scheduling"},
+            headers=hdrs,
+        )
+        assert t_res.status_code == 201
+
+        failed_mat = Material(
+            course_id=course_id,
+            topic_id=uuid.UUID(general_topic["id"]),
+            uploaded_by=user.id,
+            title="failed_scan",
+            original_filename="failed_scan.pdf",
+            storage_path="data/uploads/failed_scan.pdf",
+            file_size_bytes=200,
+            sha256="b" * 64,
+            status=MaterialStatus.FAILED.value,
+            error_message="No readable text found",
+        )
+        db_session.add(failed_mat)
+        db_session.commit()
+
+        topics_resp = client.get(f"/api/v1/courses/{course_id}/analytics/topics")
+        assert topics_resp.status_code == 200
+        titles = [item["title"] for item in topics_resp.json()]
+        assert "CPU Scheduling" in titles
+        assert "General" not in titles
+    finally:
+        course = db_session.get(Course, course_id)
+        if course is not None:
+            db_session.delete(course)
+            db_session.commit()

@@ -23,6 +23,11 @@ function statusBadgeClass(status) {
   return "badge";
 }
 
+export function computeTopicBarPct(topic) {
+  const isAssessed = Number(topic?.attempts_count || 0) > 0;
+  return isAssessed ? Math.round(Number(topic?.mastery_score || 0) * 100) : 0;
+}
+
 export function summarizeAndSelectWeakestTopics(topics, limit = 5) {
   const list = Array.isArray(topics) ? [...topics] : [];
   const assessed = list.filter((t) => Number(t.attempts_count || 0) > 0);
@@ -552,7 +557,7 @@ export async function renderAnalyticsPage(root, courseId) {
       if (summary.weakestTopics.length > 0) {
         const weakList = el("div", { className: "material-list mt-2" });
         for (const t of summary.weakestTopics) {
-          const pct = Math.round(Number(t.mastery_score || 0) * 100);
+          const pct = computeTopicBarPct(t);
           const barFill = el("div", { className: "mastery-bar__fill" });
           barFill.style.width = `${pct}%`;
 

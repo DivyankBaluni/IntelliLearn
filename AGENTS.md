@@ -12,6 +12,7 @@ The specification in `docs/` is the single source of truth. This file adds worki
 - Do **one task** from `docs/09_ROADMAP_AND_TASKS.md` §4 at a time, in dependency order. P0 before P1. Never start deferred/future scope.
 - State a short plan, implement, write the listed tests, run them, show real output, then stop for review.
 - Every task completion MUST update both `backend/tests/TRACEABILITY.md` and `PROJECT_ENGINEERING_LOG.md` (mandatory for every meaningful implementation task).
+- Every future confirmed bug and its verified fix MUST be recorded in `docs/BUGS_AND_FIXES.md` (do not duplicate full bug records in `PROJECT_ENGINEERING_LOG.md`).
 - Task completion reports must mention any code reuse, refactoring, replacement, or newly introduced technical debt.
 - Commit message starts with the task ID.
 

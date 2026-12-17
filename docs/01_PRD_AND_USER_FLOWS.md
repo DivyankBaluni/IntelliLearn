@@ -266,3 +266,23 @@ All MUST criteria pass; SHOULD criteria pass or have a written deferral in `11`;
 | Quiz requested for course with no `ready` material | 409 `no_ready_material` |
 | User deletes material referenced by old questions | Questions remain; `source_chunk_ids` may dangle and are filtered at read time |
 | Topic deleted | Blocked (409 `topic_not_empty`) if it has materials or child topics unless the client passes `?cascade=true` |
+
+
+---
+
+## 10. Multi-User Evolution Requirements — Stages 1–9 (Consolidated from `PRODUCT_REQUIREMENTS_SPECIFICATION.md`)
+
+### 10.1 Fixed Product Decisions
+- **Authentication:** Email-based multi-user JWT auth (`AUTH_MODE=jwt`) with registration, email verification, login/logout, HttpOnly refresh cookie rotation + theft-detection family revocation, and password reset (retaining `AUTH_MODE=single_user` compatibility for legacy single-user tests).
+- **Database:** PostgreSQL 15+ with reversible Alembic migrations.
+- **Planner:** One global cross-subject timetable per user with subject-wise views/filters and hybrid availability (recurring weekly rules + date-specific exceptions).
+- **Exam relevance:** Separate Channel A (uploaded-material evidence) and Channel B (cited external web-search evidence or explicit "unavailable" notice).
+- **Recommendations:** Adaptive 3-phase topic-level recommendations (`Start here`, `Strengthen fundamentals`, `Practice`, `Learn next`, `Revise`, `Challenge`, `Exam prep`) progressing from accessible fundamentals to harder topics.
+- **Stack & Design:** FastAPI modular monolith, vanilla HTML/CSS/JS SPA, `LLMProvider` abstraction (`GroqProvider` + `FakeLLMProvider`), Paper Light & Graphite Dark visual identity.
+
+### 10.2 Functional Requirements Summary (FR-1 through FR-8)
+- **Stage 1 (Multi-User Auth & Isolation — FR-1.1..1.6):** Case-insensitive unique email registration, `argon2id` password hashing (min 12 chars), email verification, JWT + HttpOnly refresh cookie rotation, single-use hashed password reset tokens with session revocation, and strict `404` isolation across all user resources.
+- **Stage 2 (Intelligent Material Processing & Topic Classification — FR-2.1..2.5):** Heading/section extraction, automatic topic/subtopic classification with metadata (complexity, prerequisites, estimated minutes, source pages, key concepts), duplicate topic merge/review, and separated exam-evidence channels.
+- **Stage 3 (Adaptive Recommendations — FR-3.1..3.4):** Immediate post-ingestion foundational recommendations (Phase A), active learning signal integration (Phase B), and progressive difficulty/revision scheduling (Phase C) with human-readable explanations.
+- **Stage 4 (Global Study Planner & Availability — FR-4.1..4.6):** Weekly + date-exception availability, non-overlapping time-slotted sessions across subjects, prerequisite/exam-date prioritization, "Adjust from today" preserving completed history, and full session management (complete, skip, reschedule, edit, manual add, delete, reopen).
+- **Stages 5–9 (Integration, UI/UX, Security & E2E — FR-5.1..8.1):** Unified event flow across all modules, responsive/accessible Light & Dark UI (`1440×900`, `768×1024`, `390×844`, `360×800`), rate limiting, and verified two-account isolation.

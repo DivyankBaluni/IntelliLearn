@@ -4,12 +4,12 @@ from collections.abc import Generator
 from functools import lru_cache
 from pathlib import Path
 
+from alembic.config import Config as AlembicConfig
+from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from alembic.config import Config as AlembicConfig
-from alembic.script import ScriptDirectory
 from app.core.config import get_settings
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]

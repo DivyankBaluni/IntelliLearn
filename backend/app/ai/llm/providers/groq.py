@@ -18,6 +18,7 @@ from tenacity import (
 
 from app.ai.llm.base import (
     ChatMessage,
+    LLMAuthenticationError,
     LLMContentBlocked,
     LLMError,
     LLMRateLimited,
@@ -146,6 +147,11 @@ class GroqProvider:
             raise _RetryableUpstreamError("Groq transport error.") from exc
 
         status = response.status_code
+        if status in (401, 403):
+            raise LLMAuthenticationError(
+                "Your configured Groq API key was rejected (invalid or revoked). "
+                "Please update it in Setup."
+            )
         if status == 429:
             raise LLMRateLimited("Groq rate limit exceeded.")
         if 500 <= status < 600:
@@ -292,3 +298,23 @@ class GroqProvider:
             timeout_s=timeout_s,
             json_schema=json_schema,
         )
+
+    def test_connection(self, timeout_s: float = 10.0) -> tuple[bool, str]:
+        """Verify API key validity against Groq's /models endpoint without leaking credentials."""
+        headers = {"Authorization": f"Bearer {self._api_key.get_secret_value()}"}
+        url = f"{self._base_url}/models"
+        try:
+            with httpx.Client(timeout=timeout_s, transport=self._transport) as client:
+                response = client.get(url, headers=headers)
+        except httpx.TimeoutException:
+            return False, "Connection to Groq timed out. Please try again."
+        except httpx.HTTPError:
+            return False, "Unable to reach Groq right now. Please check network connectivity."
+
+        if response.status_code == 200:
+            return True, "Connection to Groq verified successfully."
+        if response.status_code in (401, 403):
+            return False, "Groq rejected the API key. Check that the key is active and valid."
+        if response.status_code == 429:
+            return False, "Groq rate limit reached while testing the key. Please retry shortly."
+        return False, f"Groq returned unexpected status (HTTP {response.status_code})."

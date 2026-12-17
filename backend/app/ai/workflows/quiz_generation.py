@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai.llm.base import ChatMessage, LLMError, LLMInvalidOutput, LLMProvider
+from app.ai.llm.base import (
+    ChatMessage,
+    LLMAuthenticationError,
+    LLMError,
+    LLMInvalidOutput,
+    LLMProvider,
+)
 from app.ai.llm.structured import parse_and_validate
 from app.ai.prompts.loader import escape_xml_data, render_prompt
 from app.ai.validators.quiz_validator import (
@@ -321,6 +327,8 @@ class QuizGenerationWorkflow:
                     timeout_s=float(self._settings.llm_timeout_seconds),
                     max_repairs=1,
                 )
+            except LLMAuthenticationError:
+                raise
             except LLMInvalidOutput as exc:
                 logger.warning("quiz_generation_invalid_batch", round=rounds, reason=str(exc))
                 rounds += 1

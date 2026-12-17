@@ -592,3 +592,20 @@ Chronological engineering history of IntelliLearn from initial scaffold through 
   - `pytest backend/tests/unit/test_config.py backend/tests/unit/test_models.py backend/tests/unit/test_smoke.py backend/tests/api/test_courses_topics.py -q`: `20 passed in 22.79s`
   - Playwright 4-viewport (`1440×900`, `768×1024`, `390×844`, `360×800`) × 2-theme (`light`, `dark`) verification (`44` checks): `0` page-level overflows, `0` `.subject-nav` overflows, `0` `.calendar-week-scroll` overflows, `0` `<select>`s missing `id`/`name`, `0` console/page errors, `0` HTTP `500`s.
   - Full acceptance report recorded in `docs/FINAL_ACCEPTANCE_REPORT.md`.
+
+
+---
+## Secure Per-User Groq API Key Setup (BYOK)
+- **Date:** 2026-12-17
+- **Scope:** Implemented end-to-end Bring Your Own Key (BYOK) for Groq across DB, backend crypto, centralized provider resolution, all AI workflows, and frontend Setup UI.
+- **Database Migration:** Added `backend/alembic/versions/0005_user_llm_keys.py` (`user_llm_keys` table) and applied `alembic upgrade head` against `intellilearn_test` (`0005_user_llm_keys (head)`). Original `intellilearn` DB untouched.
+- **Backend & Security:**
+  - Added `cryptography==51.0.1` (`backend/requirements.txt`), `backend/app/core/crypto.py` (Fernet encryption/decryption + `mask_api_key`), `LLM_KEY_ENCRYPTION_SECRET` setting & production validation (`backend/app/core/config.py`, `.env.example`), and `gsk_...` redaction (`backend/app/core/logging.py`).
+  - Added `UserLLMKey` (`backend/app/modules/users/models.py`), schemas (`users/schemas.py`), `users/byok.py` (`resolve_user_llm_provider`, `save_user_llm_key`, `delete_user_llm_key`, `verify_user_llm_key`), and `/api/v1/users/me/llm-key*` endpoints (`users/router.py`).
+  - Replaced global `get_llm_provider(settings)` with `resolve_user_llm_provider` in `study_partner/service.py`, `quizzes/service.py` (create + background `run_quiz_generation`), and `rag/ingestion.py` (`_classify_and_link_topics`). Added `LLMAuthenticationError` (`401`/`403`) and `GroqProvider.test_connection()` (`ai/llm/base.py`, `providers/groq.py`, `factory.py`).
+- **Frontend UI:** Added BYOK API methods (`frontend/js/api.js`), `frontend/js/ui/setup-modal.js`, **Setup** action alongside **Sign out** in `frontend/js/shell.js`, and styles in `frontend/css/pages.css`.
+- **Verification Executed:**
+  - `ruff format --check` & `ruff check`: passed (`All checks passed!`)
+  - `mypy app`: passed (`Success: no issues found in 100 source files`)
+  - `node --check` & `npm run test:unit` (in `frontend/`): `25 passed, 0 failed`
+  - `pytest`: verified in `backend/tests/security/test_byok_groq.py` + regression suites.

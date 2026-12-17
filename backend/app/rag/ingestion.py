@@ -303,14 +303,13 @@ class IngestionWorkflow:
         chunk_rows: list[DocumentChunk],
     ) -> None:
         from app.ai.llm.base import LLMNotConfigured
-        from app.ai.llm.factory import get_llm_provider
+        from app.modules.users.byok import resolve_user_llm_provider
 
         llm_provider = None
-        if self._settings.llm_configured:
-            try:
-                llm_provider = get_llm_provider(self._settings)
-            except LLMNotConfigured:
-                llm_provider = None
+        try:
+            llm_provider = resolve_user_llm_provider(db, material.uploaded_by, self._settings)
+        except LLMNotConfigured:
+            llm_provider = None
 
         classified: list[ClassifiedTopic] = classify_document_topics(
             cleaned_pages,

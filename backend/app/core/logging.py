@@ -10,6 +10,7 @@ import structlog
 _SENSITIVE_KEY_RE = re.compile(
     r"(?i)(authorization|api[_-]?key|secret|password|token|cookie|database_url|dsn)"
 )
+_GROQ_KEY_VALUE_RE = re.compile(r"gsk_[A-Za-z0-9_-]{8,}")
 _MAX_STR_LEN = 200
 
 
@@ -21,8 +22,11 @@ def _redact_value(value: Any) -> Any:
         }
     if isinstance(value, list):
         return [_redact_value(item) for item in value]
-    if isinstance(value, str) and len(value) > _MAX_STR_LEN:
-        return value[:_MAX_STR_LEN] + "...[truncated]"
+    if isinstance(value, str):
+        redacted = _GROQ_KEY_VALUE_RE.sub("[REDACTED]", value)
+        if len(redacted) > _MAX_STR_LEN:
+            return redacted[:_MAX_STR_LEN] + "...[truncated]"
+        return redacted
     return value
 
 

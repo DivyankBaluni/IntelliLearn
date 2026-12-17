@@ -8,6 +8,12 @@ from app.core.db import get_db
 from app.core.email import is_local_outbox_active, list_dev_outbox_items
 from app.core.errors import ConflictError, NotFoundError
 from app.core.security import auth_rate_limit, get_current_user, limiter
+from app.modules.users.byok import (
+    delete_user_llm_key,
+    get_user_llm_key_status,
+    save_user_llm_key,
+    verify_user_llm_key,
+)
 from app.modules.users.models import User
 from app.modules.users.schemas import (
     AuthModeOut,
@@ -20,6 +26,10 @@ from app.modules.users.schemas import (
     RegisterOut,
     RegisterRequest,
     ResetPasswordRequest,
+    UserLLMKeySaveRequest,
+    UserLLMKeyStatusOut,
+    UserLLMKeyTestOut,
+    UserLLMKeyTestRequest,
     UserOut,
     UserUpdate,
     VerifyEmailRequest,
@@ -90,6 +100,46 @@ def patch_current_user(
     """Update the authenticated user's profile."""
     updated = update_user_profile(db, user=current_user, display_name=body.display_name)
     return UserOut.model_validate(updated)
+
+
+@router.get("/me/llm-key", response_model=UserLLMKeyStatusOut)
+def read_user_llm_key_status(
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+) -> UserLLMKeyStatusOut:
+    """Return safe BYOK status metadata for the authenticated user's Groq API key."""
+    return get_user_llm_key_status(db, current_user)
+
+
+@router.put("/me/llm-key", response_model=UserLLMKeyStatusOut)
+def upsert_user_llm_key(
+    body: UserLLMKeySaveRequest,
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    settings: Settings = Depends(get_settings),  # noqa: B008
+) -> UserLLMKeyStatusOut:
+    """Encrypt and store (or replace) the authenticated user's Groq API key."""
+    return save_user_llm_key(db, current_user, raw_api_key=body.api_key, settings=settings)
+
+
+@router.post("/me/llm-key/test", response_model=UserLLMKeyTestOut)
+def verify_user_llm_key_endpoint(
+    body: UserLLMKeyTestRequest,
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    settings: Settings = Depends(get_settings),  # noqa: B008
+) -> UserLLMKeyTestOut:
+    """Test a candidate or stored Groq API key for the authenticated user."""
+    return verify_user_llm_key(db, current_user, settings=settings, raw_api_key=body.api_key)
+
+
+@router.delete("/me/llm-key", status_code=status.HTTP_204_NO_CONTENT)
+def remove_user_llm_key(
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+) -> None:
+    """Remove the authenticated user's stored Groq API key."""
+    delete_user_llm_key(db, current_user)
 
 
 @auth_router.get("/mode", response_model=AuthModeOut)

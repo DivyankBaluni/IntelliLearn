@@ -39,6 +39,7 @@ from app.core.enums import (
 
 EXPECTED_TABLES = {
     "users",
+    "user_llm_keys",
     "refresh_tokens",
     "auth_tokens",
     "courses",

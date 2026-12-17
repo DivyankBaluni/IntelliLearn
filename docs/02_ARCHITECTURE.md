@@ -299,3 +299,30 @@ Rules (enforced by `tests/unit/test_layering.py` scanning imports):
 - Folder structure in section 6 is the structure created in Phase 1 (checked by task T-101).
 - Every module in section 9 has a router prefix in `04` and tables in `03` (consistency review in `11`).
 - `tests/unit/test_layering.py` passes.
+
+
+---
+
+## 13. Multi-User Evolution Architecture Map (Consolidated from `PRODUCT_ARCHITECTURE.md`)
+
+The following summarizes the implemented multi-user evolution (Stages 1–9) built on top of the modular monolith baseline:
+
+| Layer | Modules | Implemented Evolution Capability |
+|---|---|---|
+| **Core** | `app/core/{config,crypto,db,email,enums,errors,events,logging,pagination,security}.py` | `argon2id` + PyJWT + refresh/verification/reset token support; `Fernet` BYOK encryption (`crypto.py`); `ALLOWED_HOSTS` / `TrustedHostMiddleware`; SMTP + non-production local outbox (`email.py`). |
+| **Users / Auth** | `app/modules/users/{models,schemas,service,byok,router}.py` | `email_verified`, `verified_at`, `RefreshToken` (rotation + family revocation), `AuthToken` (verification/reset), `UserLLMKey` (`user_llm_keys`), centralized `resolve_user_llm_provider`, and `/api/v1/auth/*` + `/api/v1/users/me/llm-key*` endpoints. |
+| **Courses** | `app/modules/courses/{models,schemas,service,router}.py` | All queries and global planner/availability strictly scoped to authenticated owner (`404` on foreign resources). |
+| **Topics** | `app/modules/topics/{models,schemas,service,router}.py` | Topic intelligence fields (`complexity`, `importance`, `estimated_minutes`, `confidence`, `classification_status`, `key_concepts`, `exam_evidence`, `source_pages`) + merge/review endpoints. |
+| **Materials & RAG** | `app/modules/materials/*`, `app/rag/*` | Structure/heading extraction, automatic topic/subtopic classification, duplicate topic consolidation, material exam-evidence scoring, and optional web-search exam-evidence collector. |
+| **Study Partner** | `app/modules/study_partner/*`, `app/ai/*` | `GroqProvider` + `FakeLLMProvider`, grounded Q&A, `MessageSource` citations, and topic study evidence tracking. |
+| **Quizzes & Analytics** | `app/modules/quizzes/*`, `app/modules/analytics/*`, `app/ml/baseline.py` | MCQ generation, deterministic server grading, `TopicMastery`, `LearningEvent`, feeding mistakes and accuracy into recommendations & global planner. |
+| **Recommendations** | `app/modules/recommendations/*` | 3-phase adaptive progression (Phase A onboarding, Phase B active evidence, Phase C progressive difficulty) with clear categories and explanations. |
+| **Planner** | `app/modules/planner/*` | **User Availability** (recurring weekly rules + date-specific exceptions) and **Global Study Timetable / Sessions** (`start_time`, `end_time`, `session_type`, cross-subject scheduling, previewable "Adjust from today"). |
+| **Frontend** | `frontend/{index.html,css/*,js/*}` | Auth-first vanilla ES modules SPA, Paper Light & Graphite Dark, in-memory JWT + silent refresh, Topic Intelligence UI, Recommendations, and responsive Global Timetable. |
+
+### Architectural Invariants Preserved
+1. **Modular monolith** with strict `router.py` → `service.py` → `models.py` separation; `app/ai/`, `app/rag/`, `app/ml/` remain framework-agnostic.
+2. **PostgreSQL 15+** with Alembic migrations only (no SQLite, no schema drift).
+3. **Vanilla HTML5 / CSS3 / ES Modules** with strict CSP (zero `.innerHTML`, zero inline scripts/styles).
+4. **404 on unauthorized/foreign resources** across all endpoints.
+5. **No fabricated data:** all mastery, exam evidence, and recommendations trace back to persisted DB records or explicit external search citations.

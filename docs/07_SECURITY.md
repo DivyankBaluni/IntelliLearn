@@ -35,10 +35,13 @@
 - The frontend receives **no** secret and never calls the LLM directly; `frontend/js/config.js` contains only `API_BASE_URL`.
 - Secrets never appear in: logs (redaction processor), exceptions, API responses, OpenAPI examples, test fixtures, prompts.
 - Pre-commit hook `gitleaks` (or equivalent) blocks committed secrets; CI repeats the scan. If a key is ever committed: revoke and rotate immediately (history rewrite alone is insufficient).
-- Startup validation (`core/config.py::validate_runtime`): refuses to start when `ENVIRONMENT=production` and any of: `AUTH_MODE=single_user`, `LLM_PROVIDER=fake`, `JWT_SECRET_KEY` shorter than 32 chars or equal to the placeholder, `CORS_ORIGINS` containing `*`, `COOKIE_SECURE=false`, `API_HOST` not loopback without TLS-terminating proxy acknowledgement.
+- Startup validation (`core/config.py::validate_runtime`): refuses to start when `ENVIRONMENT=production` and any of: `AUTH_MODE=single_user`, `LLM_PROVIDER=fake`, `JWT_SECRET_KEY` shorter than 32 chars or equal to the placeholder, `LLM_KEY_ENCRYPTION_SECRET` missing/placeholder/invalid Fernet key or equal to `JWT_SECRET_KEY`, `CORS_ORIGINS` or `ALLOWED_HOSTS` containing `*`, `COOKIE_SECURE=false`, `API_HOST` not loopback without TLS-terminating proxy acknowledgement.
 
-### 3.2 LLM key handling
-Held in memory as `SecretStr`; adapters call `.get_secret_value()` only when building the request header; request/response bodies are never logged.
+### 3.2 LLM key handling (BYOK)
+- **Per-user encrypted storage (`user_llm_keys`):** Each user's Groq API key is encrypted at rest using authenticated symmetric encryption (`cryptography.fernet.Fernet` in `core/crypto.py`) keyed by `LLM_KEY_ENCRYPTION_SECRET` (never reusing `JWT_SECRET_KEY`).
+- **Centralized resolution (`users/byok.py::resolve_user_llm_provider`):** Every Groq-powered workflow (Study Partner, Quiz Generation, and background Topic Classification) resolves the authenticated user's own decrypted key. There is **no silent fallback** to the developer's global `LLM_API_KEY`; missing keys raise `LLMNotConfigured` (`503 llm_not_configured`) directing the user to **Setup**.
+- **In-memory & response safety:** Keys are held in memory as `SecretStr`; adapters call `.get_secret_value()` only when building the `Authorization` header; API responses return only `{configured, provider, key_hint, updated_at}` (never plaintext or ciphertext).
+- **Log redaction:** `core/logging.py` masks both sensitive key names and `gsk_...` key-value patterns anywhere in log payloads.
 
 ### 3.3 Model artefacts
 `joblib` uses pickle: load **only** from `DATA_DIR/models/`, only files whose SHA-256 matches `ml_model_versions.artifact_sha256`. No endpoint accepts a model upload.
@@ -78,7 +81,7 @@ Pydantic v2 models with `extra="forbid"`, explicit max lengths, enums, `UUID` ty
 ### 5.1 `AUTH_MODE=single_user` (MVP)
 No login screen. A seeded user (from `SINGLE_USER_EMAIL`/`SINGLE_USER_NAME`) is returned by `get_current_user`. Because there is no credential, the following compensating controls are **mandatory**:
 1. Bind to loopback only (`API_HOST=127.0.0.1`); never expose through port-forwarding/tunnels.
-2. `TrustedHostMiddleware` allow-list `{localhost, 127.0.0.1, [::1]}` - mitigates DNS-rebinding.
+2. `TrustedHostMiddleware` allow-list `{localhost, 127.0.0.1, [::1]}` plus any explicit hostnames configured via `ALLOWED_HOSTS` (e.g. a Tailscale Funnel `*.ts.net` hostname; wildcard `*` refused in production) - mitigates DNS-rebinding.
 3. **Origin check on every state-changing method** (`POST/PUT/PATCH/DELETE`): `Origin` header must be absent (same-origin tools) or in `CORS_ORIGINS`/same host; otherwise 403 `origin_not_allowed`. This blocks cross-site form posts (including multipart uploads, which are not preflighted).
 4. Require header `X-IntelliLearn-Client: web` on state-changing requests (forces a CORS preflight for cross-origin attempts).
 5. Refuse to start in `production` (section 3.1).

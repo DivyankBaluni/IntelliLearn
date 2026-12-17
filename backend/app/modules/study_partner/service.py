@@ -9,13 +9,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.ai.llm.base import (
+    LLMAuthenticationError,
     LLMContentBlocked,
     LLMError,
     LLMInvalidOutput,
     LLMNotConfigured,
     LLMProvider,
 )
-from app.ai.llm.factory import get_llm_provider
 from app.ai.workflows.study_partner import StudyPartnerInput, StudyPartnerWorkflow
 from app.core.config import Settings
 from app.core.enums import EventType, MaterialStatus, MessageMode, MessageRole, MessageStatus
@@ -42,6 +42,7 @@ from app.modules.study_partner.schemas import (
     MessageSourceOut,
 )
 from app.modules.topics.models import Topic
+from app.modules.users.byok import resolve_user_llm_provider
 from app.modules.users.models import User
 from app.rag.retriever import CourseRetriever
 from app.rag.runtime import get_embedder, get_vector_store
@@ -268,10 +269,10 @@ def ask_question(
             )
 
     try:
-        provider = llm_provider or get_llm_provider(settings)
+        provider = llm_provider or resolve_user_llm_provider(db, user.id, settings)
     except LLMNotConfigured as exc:
         raise ServiceUnavailableError(
-            "LLM provider is not configured.",
+            str(exc),
             code="llm_not_configured",
         ) from exc
 
@@ -345,6 +346,13 @@ def ask_question(
             "LLM provider blocked the response.",
             code="llm_unavailable",
             details={"reason": exc.reason} if exc.reason else None,
+        ) from exc
+    except LLMAuthenticationError as exc:
+        user_msg.status = MessageStatus.FAILED.value
+        db.commit()
+        raise UpstreamError(
+            str(exc),
+            code="llm_auth_failed",
         ) from exc
     except LLMError as exc:
         user_msg.status = MessageStatus.FAILED.value

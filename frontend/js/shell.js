@@ -3,6 +3,7 @@ import { icon, productMark } from "./icons.js";
 import { clearEl, el } from "./sanitize.js";
 import { clearSessionState, getState, setState } from "./state.js";
 import { closeModal, openModal } from "./ui/modal.js";
+import { openSetupModal } from "./ui/setup-modal.js";
 
 const SIDEBAR_KEY = "intellilearn.sidebar";
 const THEME_KEY = "intellilearn.theme";
@@ -202,26 +203,44 @@ function renderPreferencesPopover(anchorBtn, health, placement = "sidebar") {
       )
     : null;
 
-  const signOutSection =
+  const setupBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn--primary btn--sm prefs-data-btn",
+      onClick: () => {
+        pop.remove();
+        prefsOpen = false;
+        anchorBtn.setAttribute("aria-expanded", "false");
+        openSetupModal();
+      },
+    },
+    "Setup",
+  );
+
+  const signOutBtn =
     authMode === "jwt" && user
       ? el(
-          "div",
-          { className: "account-menu__section" },
-          el(
-            "button",
-            {
-              type: "button",
-              className: "btn btn--danger btn--sm prefs-data-btn account-menu__signout-btn",
-              onClick: () => {
-                pop.remove();
-                prefsOpen = false;
-                signOutCurrentSession();
-              },
+          "button",
+          {
+            type: "button",
+            className: "btn btn--danger btn--sm prefs-data-btn account-menu__signout-btn",
+            onClick: () => {
+              pop.remove();
+              prefsOpen = false;
+              signOutCurrentSession();
             },
-            "Sign out",
-          ),
+          },
+          "Sign out",
         )
       : null;
+
+  const signOutSection = el(
+    "div",
+    { className: "account-menu__section account-menu__actions" },
+    setupBtn,
+    signOutBtn,
+  );
 
   const pop = el(
     "div",

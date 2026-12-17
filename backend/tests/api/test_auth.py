@@ -275,11 +275,14 @@ def test_auth_dev_outbox_vs_production_smtp_and_expired_token(
         )
 
     # 2. Production SMTP mode: dev-outbox MUST return 404, SMTP failure returns 503 cleanly
+    from cryptography.fernet import Fernet
+
     prod_cfg = test_settings.model_copy(
         update={
             "environment": "production",
             "auth_mode": "jwt",
             "llm_provider": "groq",
+            "llm_key_encryption_secret": SecretStr(Fernet.generate_key().decode("utf-8")),
             "allow_registration": True,
             "email_verification_required": True,
             "jwt_secret_key": SecretStr("x" * 40),

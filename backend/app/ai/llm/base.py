@@ -54,6 +54,12 @@ class LLMUpstreamError(LLMError):
     """Raised on upstream LLM HTTP/SDK failures (maps to 502)."""
 
 
+class LLMAuthenticationError(LLMUpstreamError):  # noqa: N818
+    """Raised when the configured provider API key is invalid or revoked (maps to 502)."""
+
+    error_code = "llm_auth_failed"
+
+
 class LLMContentBlocked(LLMError):  # noqa: N818
     """Raised when the provider blocks output due to safety/content filters (maps to 502)."""
 

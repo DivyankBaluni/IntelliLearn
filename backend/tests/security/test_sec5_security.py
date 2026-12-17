@@ -26,6 +26,24 @@ def test_sec5_wrong_host_returns_400(test_settings: Settings) -> None:
     assert res.status_code == 400
 
 
+def test_sec5_configured_allowed_host_accepted(test_settings: Settings) -> None:
+    """SEC-5: explicitly configured ALLOWED_HOSTS entry (e.g. Tailscale Funnel) is accepted."""
+    cfg = test_settings.model_copy(update={"allowed_hosts": "demo.tailnet.ts.net"})
+    client = _app_with_post_route(cfg)
+    ok = client.post(
+        "/api/v1/_sec5_echo",
+        headers={
+            "Host": "demo.tailnet.ts.net",
+            "Origin": "https://demo.tailnet.ts.net",
+            "X-IntelliLearn-Client": "web",
+        },
+    )
+    assert ok.status_code == 200
+    assert ok.json() == {"ok": True}
+    bad = client.get("/api/v1/health", headers={"Host": "evil.example.com"})
+    assert bad.status_code == 400
+
+
 def test_sec5_cross_origin_post_rejected_403(test_settings: Settings) -> None:
     """SEC-5: cross-origin POST with disallowed Origin returns 403 origin_not_allowed."""
     client = _app_with_post_route(test_settings)

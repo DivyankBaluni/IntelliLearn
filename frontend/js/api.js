@@ -342,4 +342,14 @@ export const api = {
   deleteStudyTask: (taskId) => request(`/study-tasks/${taskId}`, { method: "DELETE" }),
 
   getActiveMlModel: () => request("/ml/models/active"),
+
+  getLlmKeyStatus: () => request("/users/me/llm-key"),
+  saveLlmKey: (apiKey) =>
+    request("/users/me/llm-key", { method: "PUT", json: { api_key: apiKey } }),
+  testLlmKey: (apiKey = null) =>
+    request("/users/me/llm-key/test", {
+      method: "POST",
+      json: apiKey ? { api_key: apiKey } : {},
+    }),
+  deleteLlmKey: () => request("/users/me/llm-key", { method: "DELETE" }),
 };

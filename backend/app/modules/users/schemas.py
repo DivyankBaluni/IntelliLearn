@@ -1,6 +1,8 @@
 """User and authentication Pydantic schemas (SYS-2, AUTH-*)."""
 
 import uuid
+from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -115,4 +117,37 @@ class ResetPasswordRequest(BaseModel):
 class MessageOut(BaseModel):
     """Generic confirmation message."""
 
+    message: str
+
+
+class UserLLMKeyStatusOut(BaseModel):
+    """Safe metadata for a user's configured LLM API key (never exposes key material)."""
+
+    configured: bool
+    provider: Literal["groq"] = "groq"
+    key_hint: str | None = None
+    updated_at: datetime | None = None
+
+
+class UserLLMKeySaveRequest(BaseModel):
+    """Payload for saving or replacing a user's Groq API key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=16, max_length=512)
+
+
+class UserLLMKeyTestRequest(BaseModel):
+    """Optional unsaved key to test against Groq (if omitted, tests saved key)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str | None = Field(default=None, max_length=512)
+
+
+class UserLLMKeyTestOut(BaseModel):
+    """Safe connection test result for a user's Groq API key."""
+
+    valid: bool
+    provider: Literal["groq"] = "groq"
     message: str

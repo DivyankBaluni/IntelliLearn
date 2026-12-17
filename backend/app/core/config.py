@@ -12,6 +12,7 @@ _DEFAULT_ENV_FILE = _REPO_ROOT / ".env"
 
 _JWT_PLACEHOLDER = "CHANGE_ME_ONLY_WHEN_AUTH_MODE_IS_JWT"  # noqa: S105
 _LLM_PLACEHOLDER = "CHANGE_ME"
+_LLM_ENC_PLACEHOLDER = "CHANGE_ME_GENERATE_FERNET_KEY"  # noqa: S105
 
 
 class ConfigurationError(ValueError):
@@ -69,6 +70,7 @@ class Settings(BaseSettings):
 
     # HTTP / CORS
     cors_origins: str = "http://localhost:5500,http://127.0.0.1:5500"
+    allowed_hosts: str = ""
     serve_frontend: bool = True
     rate_limit_llm_per_minute: int = Field(default=20, ge=1, le=1000)
 
@@ -76,6 +78,7 @@ class Settings(BaseSettings):
     llm_provider: Literal["fake", "groq", "gemini", "openai", "anthropic"] = "fake"
     llm_model: str = _LLM_PLACEHOLDER
     llm_api_key: SecretStr = SecretStr(_LLM_PLACEHOLDER)
+    llm_key_encryption_secret: SecretStr = SecretStr(_LLM_ENC_PLACEHOLDER)
     llm_timeout_seconds: int = Field(default=60, ge=1, le=300)
     llm_max_retries: int = Field(default=2, ge=0, le=10)
     llm_max_output_tokens: int = Field(default=1500, ge=64, le=16000)
@@ -112,6 +115,11 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         """Return parsed, non-empty CORS origin strings."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def allowed_hosts_list(self) -> list[str]:
+        """Return parsed, non-empty additional trusted Host header values."""
+        return [host.strip() for host in self.allowed_hosts.split(",") if host.strip()]
 
     @property
     def llm_configured(self) -> bool:
@@ -158,12 +166,32 @@ class Settings(BaseSettings):
             )
         if any(origin == "*" for origin in self.cors_origins_list):
             raise ConfigurationError("Refusing to start: wildcard '*' in CORS_ORIGINS.")
+        if any(host == "*" for host in self.allowed_hosts_list):
+            raise ConfigurationError("Refusing to start: wildcard '*' in ALLOWED_HOSTS.")
         if not self.cookie_secure:
             raise ConfigurationError("Refusing to start: COOKIE_SECURE=false in production.")
         if self.api_host not in {"127.0.0.1", "localhost", "::1"}:
             raise ConfigurationError(
                 "Refusing to start: non-loopback API_HOST in production without TLS proxy."
             )
+        enc_val = self.llm_key_encryption_secret.get_secret_value().strip()
+        if not enc_val or enc_val == _LLM_ENC_PLACEHOLDER:
+            raise ConfigurationError(
+                "Refusing to start: LLM_KEY_ENCRYPTION_SECRET must be a valid Fernet key "
+                "in production."
+            )
+        if enc_val == jwt_val:
+            raise ConfigurationError(
+                "Refusing to start: LLM_KEY_ENCRYPTION_SECRET must not reuse JWT_SECRET_KEY."
+            )
+        from cryptography.fernet import Fernet
+
+        try:
+            Fernet(enc_val.encode("utf-8"))
+        except (ValueError, TypeError) as exc:
+            raise ConfigurationError(
+                "Refusing to start: LLM_KEY_ENCRYPTION_SECRET is not a valid Fernet key."
+            ) from exc
 
 
 @lru_cache(maxsize=1)

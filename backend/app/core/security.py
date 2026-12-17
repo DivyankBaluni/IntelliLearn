@@ -211,6 +211,9 @@ def _allowed_hosts(settings: Settings) -> list[str]:
     hosts = ["localhost", "127.0.0.1", "[::1]"]
     if settings.environment == "test":
         hosts.append("testserver")
+    for extra in settings.allowed_hosts_list:
+        if extra not in hosts:
+            hosts.append(extra)
     return hosts
 
 

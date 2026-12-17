@@ -288,3 +288,12 @@ Total MVP routes: SYS 2, CRS 6, TOP 6, MAT 8, SP 6, QZ 8, AN 5, REC 3, PLN 9, ML
 - `tests/api/test_contract.py` asserts the app's route set equals the 55 routes above.
 - Every endpoint has at least one happy-path and one authorisation (cross-user 404) test.
 - Swagger UI renders examples for all request bodies.
+
+## 10. Multi-User BYOK Groq Key Endpoints (`/api/v1/users/me/llm-key`)
+
+| Method | Path | Purpose | Success | Errors |
+|---|---|---|---|---|
+| GET | `/users/me/llm-key` | Safe BYOK metadata `{configured, provider, key_hint, updated_at}` | 200 | 401 |
+| PUT | `/users/me/llm-key` | Encrypt (Fernet) and store/replace user's Groq API key `{api_key}` | 200 | 401, 422, 503 |
+| POST | `/users/me/llm-key/test` | Test candidate `{api_key?}` or stored key against Groq `/models` | 200 `{valid, provider, message}` | 401, 422 |
+| DELETE | `/users/me/llm-key` | Delete the authenticated user's stored Groq API key | 204 | 401 |

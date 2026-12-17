@@ -2,18 +2,15 @@
 
 **AI-Powered Adaptive Learning Platform** - upload study PDFs, organise them into courses and topics, ask a grounded AI Study Partner (RAG), take auto-generated quizzes scored deterministically by the backend, see topic-level mastery, get explained recommendations and a personalised study plan.
 
-> **Status: consolidated implementation specification v1.1; implementation not started.** No application code exists yet. `docs/` is the single source of truth for building it.
+> **Status: implemented multi-user release candidate (`main`).** `docs/` is the authoritative specification, testing, and deployment reference.
 
 ## At a glance
-- **Architecture:** modular monolith - FastAPI + SQLAlchemy/Alembic + PostgreSQL; Vanilla JS frontend (React later).
-- **AI:** Sentence Transformers + FAISS + PyMuPDF for RAG; cloud LLM behind a provider abstraction (provider remains open, D-01).
-- **ML:** scikit-learn (Logistic Regression, Decision Tree, Random Forest) predicting per-topic performance, compared against baselines; honest evaluation, versioned artefacts. No results are published here because none have been produced yet.
-- **Safety principles:** LLM output is validated before it touches data; quiz scoring is deterministic code; retrieved documents are treated as untrusted; secrets live only in `.env`.
+- **Architecture:** modular monolith — FastAPI + SQLAlchemy 2.0/Alembic + PostgreSQL 15+; Vanilla HTML/CSS/ES Modules SPA (`SERVE_FRONTEND=true`).
+- **Authentication:** Multi-user JWT (`AUTH_MODE=jwt`) with `argon2id` passwords, email verification, HttpOnly refresh-token rotation, password reset, and strict per-user `404` resource isolation.
+- **AI & RAG:** `sentence-transformers/all-MiniLM-L6-v2` + per-course FAISS + PyMuPDF for PDF ingestion, automatic topic classification, grounded Study Partner Q&A, and quiz generation via Groq (`LLMProvider` abstraction).
+- **Analytics, Recommendations & Planner:** Deterministic quiz grading, Bayesian/time-decayed topic mastery, 3-phase adaptive recommendations, and a unified cross-subject Global Study Timetable.
+- **Safety principles:** LLM output is validated before storage; quiz scoring is deterministic code; retrieved documents are treated as untrusted; secrets live only in `.env`.
 - **Approved environment:** Python 3.12.x + native PostgreSQL 15+ on Windows.
-- **MVP scope:** single-user; collaboration is a future extension, not an MVP feature.
-- **Submission:** working code + live demo + report.
-- **Priority:** P0 first; P1 only after P0 is verified.
-- **Target dates:** personal MVP 21 Dec 2026, academic deadline 24 Dec 2026 (see `docs/09`).
 
 ## Documentation map
 
@@ -30,7 +27,15 @@
 | `docs/09_ROADMAP_AND_TASKS.md` | Phases, schedule, task breakdown, execution rules, future roadmap |
 | `docs/10_DEV_GUIDE.md` | Setup, environment variables, code standards |
 | `docs/11_DECISIONS_AND_RISKS.md` | Approved decisions, remaining open decisions, assumptions, risks, consistency review, handoff |
+| `docs/DESIGN.md` | Authoritative frontend design specification (Paper Light & Graphite Dark) |
+| `docs/MANUAL_TESTING_GUIDE.md` | Step-by-step manual functional testing guide |
+| `docs/MANUAL_SECURITY_TESTING_GUIDE.md` | Manual authentication, isolation, and security verification guide |
+| `docs/FINAL_ACCEPTANCE_REPORT.md` | Final real-account browser acceptance audit & mobile QA report |
+| `docs/BUGS_AND_FIXES.md` | Historical bug & fix knowledge base (root causes, fixes, regression tests) |
+| `docs/STAGING_DEPLOYMENT_READINESS.md` | Hosting evaluation, zero-cost Tailscale Funnel guide, and staging deployment runbook |
 | `AGENTS.md` | Mandatory coding-agent operating rules and stop conditions |
+| `CODE_QUALITY.md` | Mandatory code quality & maintainability standards |
+| `CHANGELOG.md` / `PROJECT_ENGINEERING_LOG.md` | Release changelog and chronological engineering history |
 
 ## Quick start (full detail in `docs/10_DEV_GUIDE.md`)
 
@@ -60,6 +65,13 @@ alembic -c backend/alembic.ini upgrade head
    *(If port `8000` is already in use—for example in a separate worktree—use `--port 8001`.)*
 
 Open `http://127.0.0.1:8000/` (frontend, when `SERVE_FRONTEND=true`) or `http://127.0.0.1:8000/docs-api` (Swagger).
+
+### 3. Per-User Groq API Key Setup (BYOK)
+- Generate a dedicated Fernet master key for `.env` (`LLM_KEY_ENCRYPTION_SECRET`, never reuse `JWT_SECRET_KEY`):
+  ```powershell
+  .\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+  ```
+- After signing in, open your profile menu (top-right or sidebar footer) and click **Setup** to test, save, replace, or remove your personal Groq API key.
 
 ## For the coding agent (Google Antigravity)
 Read `AGENTS.md` first, then `docs/11_DECISIONS_AND_RISKS.md` and `docs/09_ROADMAP_AND_TASKS.md`. D-02, D-03, D-09 and D-12 are approved. Only D-01 (real LLM provider), D-05 (dataset strategy) and D-10 (optional early ML work) remain open.

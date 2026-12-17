@@ -25,12 +25,15 @@ def test_env_example_matches_settings_fields() -> None:
 
 
 def _valid_prod_settings() -> Settings:
+    from cryptography.fernet import Fernet
+
     return Settings(
         environment="production",
         auth_mode="jwt",
         llm_provider="gemini",
         llm_model="gemini-2.5-flash",
         llm_api_key=SecretStr("real-provider-key-placeholder"),
+        llm_key_encryption_secret=SecretStr(Fernet.generate_key().decode("utf-8")),
         jwt_secret_key=SecretStr("a" * 40),
         cors_origins="https://app.intellilearn.local",
         cookie_secure=True,
@@ -52,8 +55,14 @@ def test_sec9_valid_production_config_passes() -> None:
         {"jwt_secret_key": SecretStr("CHANGE_ME_ONLY_WHEN_AUTH_MODE_IS_JWT")},
         {"cors_origins": "*"},
         {"cors_origins": "https://app.example.com, *"},
+        {"allowed_hosts": "*"},
+        {"allowed_hosts": "laptop.tailnet.ts.net, *"},
         {"cookie_secure": False},
         {"api_host": "0.0.0.0"},  # noqa: S104
+        {"llm_key_encryption_secret": SecretStr("")},
+        {"llm_key_encryption_secret": SecretStr("CHANGE_ME_GENERATE_FERNET_KEY")},
+        {"llm_key_encryption_secret": SecretStr("not-a-valid-fernet-key")},
+        {"llm_key_encryption_secret": SecretStr("a" * 40)},  # equals jwt_secret_key
     ],
 )
 def test_sec9_unsafe_production_config_refused(overrides: dict[str, object]) -> None:

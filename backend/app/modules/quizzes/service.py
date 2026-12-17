@@ -9,8 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.ai.llm.base import LLMNotConfigured
-from app.ai.llm.factory import get_llm_provider
+from app.ai.llm.base import LLMAuthenticationError, LLMNotConfigured
 from app.ai.workflows.mastery import MasteryWorkflow
 from app.ai.workflows.quiz_generation import (
     QuizGenerationError,
@@ -53,6 +52,7 @@ from app.modules.quizzes.schemas import (
     TopicBreakdownOut,
 )
 from app.modules.topics.models import Topic
+from app.modules.users.byok import resolve_user_llm_provider
 from app.modules.users.models import User
 
 logger = get_logger(__name__)
@@ -167,7 +167,7 @@ def create_quiz_job(
             )
 
     try:
-        get_llm_provider(settings)
+        resolve_user_llm_provider(db, current_user.id, settings)
     except LLMNotConfigured as exc:
         raise ServiceUnavailableError(str(exc), code="llm_not_configured") from exc
 
@@ -247,7 +247,7 @@ def _run_quiz_generation_with_factory(
         )
 
         try:
-            provider = get_llm_provider(settings)
+            provider = resolve_user_llm_provider(db, quiz.user_id, settings)
             workflow = QuizGenerationWorkflow(provider=provider, settings=settings)
             result = workflow.run(
                 db,
@@ -260,6 +260,14 @@ def _run_quiz_generation_with_factory(
                     allow_general_knowledge=bool(raw_params.get("allow_general_knowledge", False)),
                 ),
             )
+        except (LLMNotConfigured, LLMAuthenticationError) as exc:
+            quiz = db.get(Quiz, quiz_id)
+            if quiz is not None:
+                quiz.status = QuizStatus.FAILED.value
+                quiz.error_code = QuizErrorCode.LLM_UNAVAILABLE.value
+                quiz.error_message = str(exc)
+                db.commit()
+            return
         except QuizGenerationError as exc:
             quiz = db.get(Quiz, quiz_id)
             if quiz is not None:

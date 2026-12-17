@@ -62,7 +62,7 @@ Copy `.env.example` to `.env` (repo root). `.env` is git-ignored. Unknown variab
 | `ENVIRONMENT` | `development` | yes | `development`, `test`, `production`; production enables startup refusals (`07` section 3.1) |
 | `LOG_LEVEL` | `INFO` | no | `DEBUG` only with non-private data |
 | `API_HOST`, `API_PORT` | `127.0.0.1`, `8000` | no | Keep loopback in `single_user` mode |
-| `AUTH_MODE` | `single_user` | yes | `single_user` (MVP) or `jwt` (Phase 8) |
+| `AUTH_MODE` | `jwt` | yes | `jwt` (multi-user) or `single_user` (legacy MVP) |
 | `SINGLE_USER_EMAIL`, `SINGLE_USER_NAME` | placeholders | single_user | Seeded user identity (not secret) |
 | `JWT_SECRET_KEY` | placeholder | jwt only | >= 32 random bytes |
 | `JWT_ACCESS_TTL_MINUTES`, `JWT_REFRESH_TTL_DAYS` | `15`, `7` | jwt only | |
@@ -74,11 +74,13 @@ Copy `.env.example` to `.env` (repo root). `.env` is git-ignored. Unknown variab
 | `MAX_PDF_PAGES` | `500` | no | |
 | `PDF_EXTRACTION_TIMEOUT_SECONDS` | `120` | no | |
 | `CORS_ORIGINS` | `http://localhost:5500,http://127.0.0.1:5500` | yes | Comma separated; **no wildcard** |
+| `ALLOWED_HOSTS` | empty | no | Comma-separated extra trusted `Host` headers (e.g. Tailscale Funnel `*.ts.net`; no wildcard `*`) |
 | `SERVE_FRONTEND` | `true` | no | FastAPI serves `./frontend` at `/` |
 | `RATE_LIMIT_LLM_PER_MINUTE` | `20` | no | |
 | `LLM_PROVIDER` | `fake` | yes | `fake`, `groq` (D-01 locked to Groq; `fake` for offline dev/tests) |
 | `LLM_MODEL` | placeholder | real provider | `openai/gpt-oss-120b` (primary) or `openai/gpt-oss-20b` (fallback) |
-| `LLM_API_KEY` | placeholder | real provider | **Secret** |
+| `LLM_API_KEY` | placeholder | optional | Optional dev/admin key; never used as silent fallback for BYOK users |
+| `LLM_KEY_ENCRYPTION_SECRET` | placeholder | yes (BYOK) | Dedicated Fernet key for per-user Groq keys (never reuse `JWT_SECRET_KEY`) |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `LLM_MAX_OUTPUT_TOKENS` | `60`, `2`, `1500` | no | |
 | `LLM_TEMPERATURE_QA`, `LLM_TEMPERATURE_QUIZ` | `0.2`, `0.4` | no | |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIM`, `EMBEDDING_DEVICE`, `EMBEDDING_BATCH_SIZE` | MiniLM-L6-v2, `384`, `cpu`, `32` | no | Dimension must match the model; mismatch flags indexes stale |
@@ -98,12 +100,15 @@ The Python `Settings` class is the only reader of these variables.
 ## 5. Running, testing, tooling
 
 ```powershell
-# migrate
+# recommended one-command local multi-user startup (validates config, DB, Alembic head, and port)
+.\scripts\run-local.ps1
+
+# migrate target DB (set $env:ENVIRONMENT="test" first when targeting intellilearn_test)
 alembic -c backend/alembic.ini upgrade head
 
-# run API (ONE worker; do not pass --workers)
+# manual API start (ONE worker; do not pass --workers)
 cd backend
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8010 --reload
 
 # frontend: with SERVE_FRONTEND=true open http://127.0.0.1:8000/
 # or separately:  cd frontend ; python -m http.server 5500 --bind 127.0.0.1   (matches default CORS_ORIGINS)

@@ -609,3 +609,13 @@ Chronological engineering history of IntelliLearn from initial scaffold through 
   - `mypy app`: passed (`Success: no issues found in 100 source files`)
   - `node --check` & `npm run test:unit` (in `frontend/`): `25 passed, 0 failed`
   - `pytest`: verified in `backend/tests/security/test_byok_groq.py` + regression suites.
+
+
+---
+## Developer Startup Reliability & Fresh-Clone Setup
+- **Date:** 2026-12-17
+- **Root Cause:** Running bare `uvicorn` without `ENVIRONMENT=test` / `AUTH_MODE=jwt` defaulted to `.env` (`development` / `single_user`) and connected to the unmigrated `intellilearn` DB (`0001_initial`), while `lifespan()` swallowed `SQLAlchemyError` (`UndefinedColumn: users.email_verified`) as `startup_db_tasks_skipped_db_unavailable` instead of failing fast.
+- **Changes:**
+  - Added `SchemaMismatchError`, `get_expected_alembic_head()`, and `validate_database_schema()` in `backend/app/core/db.py`, wired into `lifespan()` in `backend/app/main.py` (using `OperationalError` only for unavailable-DB handling).
+  - Created `scripts/run-local.ps1` one-command launcher with repo-root resolution, `.venv` check, Windows User `LLM_KEY_ENCRYPTION_SECRET` loading, port-conflict diagnostics, DB/Alembic preflight, and zero secret printing.
+  - Added `backend/tests/unit/test_db_schema.py` and updated `README.md` and `docs/10_DEV_GUIDE.md` with fresh-clone setup, everyday usage, environment matrix, and troubleshooting.

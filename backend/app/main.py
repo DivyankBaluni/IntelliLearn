@@ -1,5 +1,6 @@
 """FastAPI application factory, middleware, lifespan, and system routes."""
 
+import os
 import threading
 import time
 import uuid
@@ -13,11 +14,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.db import check_db_health, get_db, get_session_factory
+from app.core.db import (
+    check_db_health,
+    get_db,
+    get_engine,
+    get_session_factory,
+    validate_database_schema,
+)
 from app.core.enums import MaterialStatus
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
@@ -52,7 +59,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings.validate_runtime()
     configure_logging(settings.log_level)
     settings.ensure_data_dirs()
-    if settings.environment != "test":
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            validate_database_schema(get_engine())
+        except OperationalError:
+            logger.warning("startup_db_schema_check_skipped_db_unavailable")
+    if settings.environment != "test" and not os.environ.get("PYTEST_CURRENT_TEST"):
         try:
             with get_session_factory()() as db:
                 if settings.auth_mode == "single_user":
@@ -65,7 +77,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     args=(requeued_ids, settings),
                     daemon=True,
                 ).start()
-        except SQLAlchemyError:
+        except OperationalError:
             logger.warning("startup_db_tasks_skipped_db_unavailable")
     logger.info(
         "app_startup",

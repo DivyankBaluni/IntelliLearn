@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { icon, productMark } from "./icons.js";
 import { clearEl, el } from "./sanitize.js";
 import { clearSessionState, getState, setState } from "./state.js";
+import { attachHoldToConfirm } from "./ui/hold-confirm.js";
 import { closeModal, openModal } from "./ui/modal.js";
 import { openSetupModal } from "./ui/setup-modal.js";
 
@@ -225,15 +226,25 @@ function renderPreferencesPopover(anchorBtn, health, placement = "sidebar") {
           {
             type: "button",
             className: "btn btn--danger btn--sm prefs-data-btn account-menu__signout-btn",
-            onClick: () => {
-              pop.remove();
-              prefsOpen = false;
-              signOutCurrentSession();
-            },
           },
           "Sign out",
         )
       : null;
+
+  if (signOutBtn) {
+    attachHoldToConfirm(signOutBtn, {
+      label: "Sign out",
+      durationMs: 2500,
+      holdingPrefix: "Signing out",
+      armedLabel: "Press Enter again to sign out",
+      busyLabel: "Signing out…",
+      onConfirm: () => {
+        pop.remove();
+        prefsOpen = false;
+        signOutCurrentSession();
+      },
+    });
+  }
 
   const signOutSection = el(
     "div",

@@ -183,6 +183,7 @@ a:hover {
   width: 100%;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .sidebar__link:hover {
@@ -195,6 +196,7 @@ a:hover {
   background-color: var(--accent-soft);
   color: var(--text-primary);
   font-weight: 500;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .sidebar__label {

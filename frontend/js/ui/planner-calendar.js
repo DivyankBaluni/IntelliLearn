@@ -2,6 +2,7 @@ import { api } from "../api.js";
 import { filterDisplayTopics, flattenTopics } from "../shell.js";
 import { clearEl, el } from "../sanitize.js";
 import { setSubmitting } from "./form.js";
+import { attachHoldToConfirm } from "./hold-confirm.js";
 import { closeModal, openModal } from "./modal.js";
 import { showToast } from "./toast.js";
 
@@ -755,12 +756,17 @@ function openManualSessionModal(courses, fixedCourseId, defaultDate, onSaved) {
   courseSel.addEventListener("change", () => loadTopics(courseSel.value));
   loadTopics(courseSel.value);
 
+  const validationErrorEl = el("p", { className: "form-error", hidden: true });
   const saveBtn = el("button", { type: "submit", className: "btn btn--primary" }, "Schedule session");
   const form = el(
     "form",
     { className: "stack-md" },
-    formField("Subject", courseSel, "man-course"),
-    formField("Topic", topicSel, "man-topic"),
+    el(
+      "div",
+      { className: "grid-2" },
+      formField("Subject", courseSel, "man-course"),
+      formField("Topic", topicSel, "man-topic"),
+    ),
     formField("Title", titleIn, "man-title"),
     el(
       "div",
@@ -771,6 +777,7 @@ function openManualSessionModal(courses, fixedCourseId, defaultDate, onSaved) {
       formField("End time", endIn, "man-end"),
     ),
     formField("Purpose (optional)", purposeIn, "man-purpose"),
+    validationErrorEl,
     el(
       "div",
       { className: "modal__footer" },
@@ -779,10 +786,30 @@ function openManualSessionModal(courses, fixedCourseId, defaultDate, onSaved) {
     ),
   );
 
+  const clearValidation = () => {
+    validationErrorEl.hidden = true;
+    validationErrorEl.textContent = "";
+    endIn.removeAttribute("aria-invalid");
+    topicSel.removeAttribute("aria-invalid");
+  };
+  topicSel.addEventListener("change", clearValidation);
+  startIn.addEventListener("change", clearValidation);
+  endIn.addEventListener("change", clearValidation);
+
   form.addEventListener("submit", async (evt) => {
     evt.preventDefault();
+    clearValidation();
     if (!topicSel.value) {
+      topicSel.setAttribute("aria-invalid", "true");
+      validationErrorEl.textContent = "Add a topic to this subject first.";
+      validationErrorEl.hidden = false;
       showToast("Add a topic to this subject first.", "error");
+      return;
+    }
+    if (timeToMinutes(endIn.value) <= timeToMinutes(startIn.value)) {
+      endIn.setAttribute("aria-invalid", "true");
+      validationErrorEl.textContent = "End time must be after start time.";
+      validationErrorEl.hidden = false;
       return;
     }
     setSubmitting(saveBtn, true, "Saving…");
@@ -801,6 +828,8 @@ function openManualSessionModal(courses, fixedCourseId, defaultDate, onSaved) {
       showToast("Study session scheduled.", "success");
       await onSaved();
     } catch (err) {
+      validationErrorEl.textContent = err.message;
+      validationErrorEl.hidden = false;
       showToast(err.message, "error", err.requestId);
       setSubmitting(saveBtn, false);
     }
@@ -942,33 +971,104 @@ function renderSessionActions(session, courseTopicsCache, loadAndRender, { compa
           "Reopen",
         );
 
-    const menuWrap = el("details", { className: "session-context-menu" });
-    const summaryBtn = el(
-      "summary",
+    const menuBtn = el(
+      "button",
       {
+        type: "button",
         className: "btn btn--sm session-context-btn",
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
         "aria-label": `More actions for ${session.topic_title}`,
-        title: "Edit, Skip, Material, Delete",
+        title: "Edit, Skip, Material, Quiz, Delete",
+        onClick: (evt) => {
+          evt.stopPropagation();
+          const deleteMenuBtn = el(
+            "button",
+            {
+              type: "button",
+              className: "session-context-item session-context-item--danger",
+              role: "menuitem",
+            },
+            "Delete",
+          );
+          attachHoldToConfirm(deleteMenuBtn, {
+            label: "Delete",
+            durationMs: 2500,
+            holdingPrefix: "Hold",
+            armedLabel: "Enter again to delete",
+            busyLabel: "Deleting…",
+            onConfirm: async () => {
+              closeSessionContextMenu({ restoreFocus: false });
+              await onDelete();
+            },
+          });
+
+          const menuItems = [
+            el(
+              "button",
+              {
+                type: "button",
+                className: "session-context-item",
+                role: "menuitem",
+                onClick: () => {
+                  closeSessionContextMenu({ restoreFocus: false });
+                  closeWeekSessionPopover({ restoreFocus: false });
+                  onEdit();
+                },
+              },
+              "Edit / reschedule",
+            ),
+            session.status !== "completed" && session.status !== "skipped"
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    className: "session-context-item",
+                    role: "menuitem",
+                    onClick: () => {
+                      closeSessionContextMenu({ restoreFocus: false });
+                      onStatusChange("skipped", "Session marked skipped.", "info");
+                    },
+                  },
+                  "Skip session",
+                )
+              : null,
+            el(
+              "a",
+              {
+                href: `#/courses/${session.course_id}/materials`,
+                className: "session-context-item",
+                role: "menuitem",
+                onClick: () => {
+                  closeSessionContextMenu({ restoreFocus: false });
+                  closeWeekSessionPopover({ restoreFocus: false });
+                },
+              },
+              "Open Material",
+            ),
+            el(
+              "a",
+              {
+                href: `#/courses/${session.course_id}/quizzes`,
+                className: "session-context-item",
+                role: "menuitem",
+                onClick: () => {
+                  closeSessionContextMenu({ restoreFocus: false });
+                  closeWeekSessionPopover({ restoreFocus: false });
+                },
+              },
+              "Open Quiz",
+            ),
+            deleteMenuBtn,
+          ].filter(Boolean);
+
+          openSessionContextMenu({ anchorBtn: menuBtn, menuItems });
+        },
       },
       "•••",
     );
-    const closeMenu = () => {
-      menuWrap.open = false;
-    };
-    const menuItems = [
-      el("button", { type: "button", className: "session-context-item", role: "menuitem", onClick: () => { closeMenu(); onEdit(); } }, "Edit / reschedule"),
-      session.status !== "completed" && session.status !== "skipped"
-        ? el("button", { type: "button", className: "session-context-item", role: "menuitem", onClick: () => { closeMenu(); onStatusChange("skipped", "Session marked skipped.", "info"); } }, "Skip session")
-        : null,
-      el("a", { href: `#/courses/${session.course_id}/materials`, className: "session-context-item", role: "menuitem", onClick: closeMenu }, "Open Material"),
-      el("a", { href: `#/courses/${session.course_id}/quizzes`, className: "session-context-item", role: "menuitem", onClick: closeMenu }, "Open Quiz"),
-      el("button", { type: "button", className: "session-context-item session-context-item--danger", role: "menuitem", onClick: () => { closeMenu(); onDelete(); } }, "Delete"),
-    ].filter(Boolean);
 
-    menuWrap.appendChild(summaryBtn);
-    menuWrap.appendChild(el("div", { className: "session-context-dropdown", role: "menu" }, ...menuItems));
-
-    return el("div", { className: "calendar-session-tile__actions" }, primaryBtn, menuWrap);
+    return el("div", { className: "calendar-session-tile__actions" }, primaryBtn, menuBtn);
   }
 
   const wrap = el("div", { className: "page-actions planner-session-actions" });
@@ -1014,9 +1114,315 @@ function renderSessionActions(session, courseTopicsCache, loadAndRender, { compa
 
   wrap.appendChild(el("button", { type: "button", className: "btn btn--sm", onClick: onEdit }, "Edit"));
   wrap.appendChild(el("a", { href: targetHref, className: "btn btn--sm" }, targetLabel));
-  wrap.appendChild(el("button", { type: "button", className: "btn btn--danger btn--sm", onClick: onDelete }, "Delete"));
+  const dayDeleteBtn = el("button", { type: "button", className: "btn btn--danger btn--sm" }, "Delete");
+  attachHoldToConfirm(dayDeleteBtn, {
+    label: "Delete",
+    durationMs: 2500,
+    holdingPrefix: "Hold",
+    armedLabel: "Enter again to delete",
+    busyLabel: "Deleting…",
+    onConfirm: onDelete,
+  });
+  wrap.appendChild(dayDeleteBtn);
 
   return wrap;
+}
+
+let activeContextMenuState = null;
+
+function closeSessionContextMenu({ restoreFocus = false } = {}) {
+  if (!activeContextMenuState) return;
+  const { layer, anchorBtn, onDocPointerDown, onKeyDown, onWindowChange } = activeContextMenuState;
+  document.removeEventListener("pointerdown", onDocPointerDown, true);
+  document.removeEventListener("keydown", onKeyDown, true);
+  window.removeEventListener("resize", onWindowChange);
+  window.removeEventListener("hashchange", onWindowChange);
+  if (anchorBtn) {
+    anchorBtn.setAttribute("aria-expanded", "false");
+  }
+  if (layer && layer.parentNode) {
+    layer.parentNode.removeChild(layer);
+  }
+  activeContextMenuState = null;
+  if (restoreFocus && anchorBtn && typeof anchorBtn.focus === "function" && anchorBtn.isConnected) {
+    anchorBtn.focus();
+  }
+}
+
+function openSessionContextMenu({ anchorBtn, menuItems }) {
+  const sameAnchor = activeContextMenuState && activeContextMenuState.anchorBtn === anchorBtn;
+  closeSessionContextMenu({ restoreFocus: false });
+  if (sameAnchor) return;
+
+  const layer = el("div", {
+    id: "session-context-menu-layer",
+    className: "session-context-menu-layer",
+  });
+  const dropdown = el(
+    "div",
+    { className: "session-context-dropdown session-context-dropdown--portal", role: "menu" },
+    ...menuItems,
+  );
+  layer.appendChild(dropdown);
+  document.body.appendChild(layer);
+
+  anchorBtn.setAttribute("aria-expanded", "true");
+
+  const margin = 12;
+  const rect = anchorBtn.getBoundingClientRect();
+  const menuW = dropdown.offsetWidth || 176;
+  const menuH = dropdown.offsetHeight || 180;
+
+  let left = rect.right - menuW;
+  left = Math.max(margin, Math.min(left, window.innerWidth - menuW - margin));
+
+  let top = rect.bottom + 6;
+  if (top + menuH > window.innerHeight - margin) {
+    top = Math.max(margin, rect.top - menuH - 6);
+  }
+
+  dropdown.style.left = `${Math.round(left)}px`;
+  dropdown.style.top = `${Math.round(top)}px`;
+
+  const onDocPointerDown = (evt) => {
+    const target = evt.target;
+    if (!(target instanceof Node)) return;
+    if (dropdown.contains(target) || anchorBtn.contains(target)) return;
+    closeSessionContextMenu({ restoreFocus: false });
+  };
+  const onKeyDown = (evt) => {
+    if (evt.key === "Escape") {
+      evt.preventDefault();
+      evt.stopPropagation();
+      closeSessionContextMenu({ restoreFocus: true });
+    }
+  };
+  const onWindowChange = () => closeSessionContextMenu({ restoreFocus: false });
+
+  document.addEventListener("pointerdown", onDocPointerDown, true);
+  document.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("resize", onWindowChange);
+  window.addEventListener("hashchange", onWindowChange);
+
+  activeContextMenuState = {
+    anchorBtn,
+    layer,
+    onDocPointerDown,
+    onKeyDown,
+    onWindowChange,
+  };
+}
+
+let activeWeekPopoverState = null;
+
+function closeWeekSessionPopover({ restoreFocus = false } = {}) {
+  closeSessionContextMenu({ restoreFocus: false });
+  if (!activeWeekPopoverState) return;
+  const { layer, anchorEl, onDocPointerDown, onKeyDown, onWindowChange } = activeWeekPopoverState;
+  document.removeEventListener("pointerdown", onDocPointerDown, true);
+  document.removeEventListener("keydown", onKeyDown);
+  window.removeEventListener("resize", onWindowChange);
+  window.removeEventListener("hashchange", onWindowChange);
+  if (anchorEl) {
+    anchorEl.classList.remove("is-expanded");
+    anchorEl.setAttribute("aria-expanded", "false");
+  }
+  if (layer && layer.parentNode) {
+    layer.parentNode.removeChild(layer);
+  }
+  activeWeekPopoverState = null;
+  if (restoreFocus && anchorEl && typeof anchorEl.focus === "function" && anchorEl.isConnected) {
+    anchorEl.focus();
+  }
+}
+
+function positionWeekPopover(card, anchorEl) {
+  if (window.innerWidth < 640) {
+    card.style.left = "";
+    card.style.top = "";
+    return;
+  }
+  const margin = 12;
+  const gap = 10;
+  const rect = anchorEl.getBoundingClientRect();
+  const popW = card.offsetWidth || 336;
+  const popH = card.offsetHeight || 240;
+
+  let left = rect.right + gap;
+  if (left + popW > window.innerWidth - margin) {
+    left = rect.left - popW - gap;
+  }
+  left = Math.max(margin, Math.min(left, window.innerWidth - popW - margin));
+
+  let top = rect.top;
+  if (top + popH > window.innerHeight - margin) {
+    top = window.innerHeight - popH - margin;
+  }
+  top = Math.max(margin, top);
+
+  card.style.left = `${Math.round(left)}px`;
+  card.style.top = `${Math.round(top)}px`;
+}
+
+function openWeekSessionPopover({
+  session,
+  anchorEl,
+  colorIdx,
+  subjAbbr,
+  stBadge,
+  hasConflict,
+  stateCls,
+  courseTopicsCache,
+  onRefresh,
+  onOpenDay,
+}) {
+  const sameAnchor = activeWeekPopoverState && activeWeekPopoverState.sessionId === session.id;
+  closeWeekSessionPopover({ restoreFocus: false });
+  if (sameAnchor) {
+    return;
+  }
+
+  const isMobile = window.innerWidth < 640;
+  const layer = el("div", {
+    id: "week-session-popover-layer",
+    className: isMobile ? "week-popover-layer is-mobile" : "week-popover-layer",
+  });
+
+  const scrim = isMobile
+    ? el("div", {
+        className: "week-popover-scrim",
+        onClick: () => closeWeekSessionPopover({ restoreFocus: true }),
+      })
+    : null;
+
+  const closeDetailBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn--sm calendar-week-detail__close",
+      "aria-label": "Close session details",
+      onClick: () => closeWeekSessionPopover({ restoreFocus: true }),
+    },
+    "Close",
+  );
+
+  const openDayBtn = el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn--sm",
+      onClick: () => {
+        closeWeekSessionPopover({ restoreFocus: false });
+        onOpenDay(session.session_date);
+      },
+    },
+    "Open day",
+  );
+
+  const primaryTitle = session.title || session.topic_title;
+  const showTopicSub = Boolean(session.title && session.topic_title && session.title !== session.topic_title);
+
+  const actionsNode = renderSessionActions(
+    session,
+    courseTopicsCache,
+    async () => {
+      closeWeekSessionPopover({ restoreFocus: false });
+      await onRefresh();
+    },
+    { compact: true },
+  );
+
+  const card = el(
+    "div",
+    {
+      id: `week-detail-${session.id}`,
+      className: `calendar-week-detail planner-subject--${colorIdx}${stateCls} ${isMobile ? "calendar-week-detail--sheet" : "calendar-week-detail--floating"}`,
+      role: "dialog",
+      "aria-modal": isMobile ? "true" : "false",
+      "aria-label": `Session details: ${primaryTitle}`,
+      tabIndex: -1,
+    },
+    el(
+      "div",
+      { className: "calendar-week-detail__head" },
+      el(
+        "div",
+        { className: "calendar-week-detail__titles" },
+        el("strong", { className: "calendar-week-detail__title" }, primaryTitle),
+        showTopicSub ? el("span", { className: "calendar-week-detail__topic" }, session.topic_title) : null,
+      ),
+      closeDetailBtn,
+    ),
+    el(
+      "div",
+      { className: "calendar-session-tile__meta" },
+      el("span", { className: "calendar-session-subj", title: session.course_title }, subjAbbr),
+      el("span", { className: "calendar-week-detail__course" }, session.course_title),
+    ),
+    el(
+      "div",
+      { className: "calendar-session-tile__meta" },
+      el(
+        "span",
+        { className: "calendar-session-tile__time tabular-nums" },
+        `${session.session_date} · ${fmtTime(session.start_time)}–${fmtTime(session.end_time)} (${session.duration_minutes}m)`,
+      ),
+    ),
+    el(
+      "div",
+      { className: "calendar-session-tile__meta" },
+      el("span", { className: sessionTypeBadgeClass(session.session_type) }, session.session_type),
+      el("span", { className: stBadge.className }, stBadge.label),
+      hasConflict ? el("span", { className: "badge badge--danger" }, "Conflict") : null,
+    ),
+    session.purpose ? el("p", { className: "calendar-week-detail__purpose" }, session.purpose) : null,
+    el("div", { className: "calendar-week-detail__footer" }, actionsNode, openDayBtn),
+  );
+
+  if (scrim) layer.appendChild(scrim);
+  layer.appendChild(card);
+  document.body.appendChild(layer);
+
+  anchorEl.classList.add("is-expanded");
+  anchorEl.setAttribute("aria-expanded", "true");
+
+  if (!isMobile) {
+    positionWeekPopover(card, anchorEl);
+  }
+
+  const onDocPointerDown = (evt) => {
+    const target = evt.target;
+    if (!(target instanceof Node)) return;
+    if (card.contains(target) || anchorEl.contains(target)) return;
+    const modalRoot = document.getElementById("modal-root");
+    if (modalRoot && modalRoot.contains(target)) return;
+    const menuLayer = document.getElementById("session-context-menu-layer");
+    if (menuLayer && menuLayer.contains(target)) return;
+    closeWeekSessionPopover({ restoreFocus: false });
+  };
+  const onKeyDown = (evt) => {
+    if (evt.key === "Escape") {
+      evt.stopPropagation();
+      closeWeekSessionPopover({ restoreFocus: true });
+    }
+  };
+  const onWindowChange = () => closeWeekSessionPopover({ restoreFocus: false });
+
+  document.addEventListener("pointerdown", onDocPointerDown, true);
+  document.addEventListener("keydown", onKeyDown);
+  window.addEventListener("resize", onWindowChange);
+  window.addEventListener("hashchange", onWindowChange);
+
+  activeWeekPopoverState = {
+    sessionId: session.id,
+    layer,
+    anchorEl,
+    onDocPointerDown,
+    onKeyDown,
+    onWindowChange,
+  };
+
+  closeDetailBtn.focus({ preventScroll: true });
 }
 
 /**
@@ -1026,7 +1432,6 @@ function renderSessionActions(session, courseTopicsCache, loadAndRender, { compa
 export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fixedCourse = null, subjectTopics = [] }) {
   let viewMode = "week"; // "day" | "week" | "month"
   let anchorIso = formatLocalIsoDate();
-  let selectedWeekSessionId = null;
   let subjectFilter = fixedCourseId || "";
   let typeFilter = "";
   let statusFilter = "";
@@ -1037,6 +1442,7 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
   }
 
   const loadAndRender = async () => {
+    closeWeekSessionPopover({ restoreFocus: false });
     try {
       const todayIso = formatLocalIsoDate();
       const [avail, coursesRes, sessionsRes, freshSubjectTopicsRes] = await Promise.all([
@@ -1611,7 +2017,6 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
               const hasConflict = conflicts.conflictIds.has(s.id);
               const overdue = isSessionOverdue(s, todayIso);
               const subjAbbr = abbreviateSubject(courseById.get(s.course_id), s.course_title);
-              const isExpanded = selectedWeekSessionId === s.id;
               const stateCls =
                 s.status === "completed"
                   ? " is-completed-task"
@@ -1636,13 +2041,29 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
                 "button",
                 {
                   type: "button",
-                  className: `calendar-week-item planner-subject--${colorIdx}${stateCls}${hasConflict ? " has-conflict" : ""}${isExpanded ? " is-expanded" : ""}`,
-                  "aria-expanded": isExpanded ? "true" : "false",
+                  className: `calendar-week-item planner-subject--${colorIdx}${stateCls}${hasConflict ? " has-conflict" : ""}`,
+                  "aria-expanded": "false",
+                  "aria-haspopup": "dialog",
                   "aria-controls": `week-detail-${s.id}`,
                   title: `${fmtTime(s.start_time)}–${fmtTime(s.end_time)} · ${s.course_title}: ${s.topic_title}`,
-                  onClick: () => {
-                    selectedWeekSessionId = isExpanded ? null : s.id;
-                    loadAndRender();
+                  onClick: (evt) => {
+                    evt.stopPropagation();
+                    openWeekSessionPopover({
+                      session: s,
+                      anchorEl: compactItemBtn,
+                      colorIdx,
+                      subjAbbr,
+                      stBadge,
+                      hasConflict,
+                      stateCls,
+                      courseTopicsCache,
+                      onRefresh: loadAndRender,
+                      onOpenDay: (dateIso) => {
+                        anchorIso = dateIso;
+                        viewMode = "day";
+                        loadAndRender();
+                      },
+                    });
                   },
                 },
                 el("span", { className: "calendar-week-item__time tabular-nums" }, fmtTime(s.start_time)),
@@ -1651,74 +2072,6 @@ export async function renderUnifiedPlannerView({ root, fixedCourseId = null, fix
                 compactStatus,
               );
               listEl.appendChild(compactItemBtn);
-
-              if (isExpanded) {
-                const closeDetailBtn = el(
-                  "button",
-                  {
-                    type: "button",
-                    className: "btn btn--sm calendar-week-detail__close",
-                    "aria-label": "Close session details",
-                    onClick: () => {
-                      selectedWeekSessionId = null;
-                      loadAndRender();
-                    },
-                  },
-                  "Close",
-                );
-                const openDayBtn = el(
-                  "button",
-                  {
-                    type: "button",
-                    className: "btn btn--sm",
-                    onClick: () => {
-                      anchorIso = s.session_date;
-                      selectedWeekSessionId = null;
-                      viewMode = "day";
-                      loadAndRender();
-                    },
-                  },
-                  "Open day",
-                );
-                listEl.appendChild(
-                  el(
-                    "div",
-                    {
-                      id: `week-detail-${s.id}`,
-                      className: `calendar-week-detail planner-subject--${colorIdx}${stateCls}`,
-                      role: "region",
-                      "aria-label": `Session details: ${s.topic_title}`,
-                    },
-                    el(
-                      "div",
-                      { className: "calendar-week-detail__head" },
-                      el("strong", { className: "calendar-week-detail__title" }, s.topic_title),
-                      closeDetailBtn,
-                    ),
-                    el(
-                      "div",
-                      { className: "calendar-session-tile__meta" },
-                      el("span", { className: "calendar-session-subj", title: s.course_title }, subjAbbr),
-                      el("span", {}, s.course_title),
-                    ),
-                    el(
-                      "div",
-                      { className: "calendar-session-tile__meta" },
-                      el("span", { className: "calendar-session-tile__time tabular-nums" }, `${fmtTime(s.start_time)}–${fmtTime(s.end_time)} (${s.duration_minutes}m)`),
-                      el("span", { className: sessionTypeBadgeClass(s.session_type) }, s.session_type),
-                      el("span", { className: stBadge.className }, stBadge.label),
-                      hasConflict ? el("span", { className: "badge badge--danger" }, "Conflict") : null,
-                    ),
-                    s.purpose ? el("p", { className: "sp-source-item__meta" }, s.purpose) : null,
-                    el(
-                      "div",
-                      { className: "calendar-week-detail__footer" },
-                      renderSessionActions(s, courseTopicsCache, loadAndRender, { compact: true }),
-                      openDayBtn,
-                    ),
-                  ),
-                );
-              }
             }
             col.appendChild(listEl);
           }

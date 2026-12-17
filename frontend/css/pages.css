@@ -39,7 +39,7 @@
   width: 100%;
   max-width: 340px;
   flex: 1 1 220px;
-  height: auto;
+  min-height: var(--control-height);
 }
 
 .course-grid {
@@ -53,6 +53,12 @@
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-3);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.course-card:hover {
+  border-color: var(--border-control);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .course-card__head {
@@ -115,7 +121,8 @@
 
 .stat-card__value {
   font-size: var(--text-xl);
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   margin-top: var(--space-1);
 }
 
@@ -333,10 +340,12 @@
   border-radius: var(--radius-lg);
   background-color: var(--bg-canvas);
   width: 100%;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .sp-composer:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .sp-composer__controls {
@@ -348,10 +357,10 @@
 
 .sp-composer__select {
   width: auto;
-  min-width: 130px;
-  max-width: 200px;
-  min-height: 30px;
-  padding: 4px var(--space-2);
+  min-width: 136px;
+  max-width: 210px;
+  min-height: var(--control-height-sm);
+  padding: 4px 30px 4px var(--space-2);
   font-size: var(--text-xs);
 }
 
@@ -652,11 +661,22 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   cursor: pointer;
   min-height: 44px;
   min-width: 0;
   max-width: 100%;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.quiz-option-label:hover {
+  border-color: var(--border-control);
+  background-color: var(--bg-subtle);
+}
+
+.quiz-option-label:has(input:checked) {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
 }
 
 .quiz-option-label input[type="radio"] {
@@ -775,7 +795,7 @@
 }
 
 .is-completed-task {
-  opacity: 0.72;
+  opacity: 1;
 }
 
 .plan-weekdays-row {
@@ -1135,8 +1155,11 @@
 
 .calendar-filters select {
   width: auto;
-  min-width: 130px;
+  min-width: 136px;
   max-width: 100%;
+  min-height: var(--control-height-sm);
+  padding: 4px 30px 4px var(--space-2);
+  font-size: var(--text-xs);
 }
 
 .calendar-period-label {
@@ -1307,7 +1330,8 @@
 }
 
 .calendar-week-item.is-completed-task {
-  background-color: var(--success-soft);
+  background-color: var(--bg-surface);
+  border-color: var(--border-hairline);
   border-left-color: var(--success);
 }
 
@@ -1359,50 +1383,118 @@
   color: var(--danger);
 }
 
+.week-popover-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1250;
+}
+
+.week-popover-layer.is-mobile {
+  pointer-events: auto;
+}
+
+.week-popover-scrim {
+  position: fixed;
+  inset: 0;
+  background-color: var(--scrim);
+}
+
 .calendar-week-detail {
-  padding: 8px;
-  border: 1px solid var(--accent);
-  border-left: 3px solid var(--subj-accent, var(--accent));
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-canvas);
+  pointer-events: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border-hairline);
+  border-left: 4px solid var(--subj-accent, var(--accent));
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-popover);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   font-size: var(--text-xs);
   min-width: 0;
+  animation: popoverIn var(--transition-fast);
+}
+
+.calendar-week-detail--floating {
+  position: fixed;
+  width: min(352px, calc(100vw - 24px));
+  overflow: visible;
+  z-index: 1251;
+}
+
+.calendar-week-detail--sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-height: 82dvh;
+  overflow-y: auto;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  border-left-width: 1px;
+  border-top: 3px solid var(--subj-accent, var(--accent));
+  padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  z-index: 1251;
 }
 
 .calendar-week-detail.is-completed-task {
-  background-color: var(--success-soft);
   border-left-color: var(--success);
 }
 
 .calendar-week-detail.is-overdue-task {
-  background-color: var(--danger-soft);
   border-left-color: var(--danger);
 }
 
 .calendar-week-detail__head {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 4px 6px;
+  gap: var(--space-2);
+}
+
+.calendar-week-detail__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .calendar-week-detail__title {
-  font-size: 0.8125rem;
-  line-height: 1.3;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
   color: var(--text-primary);
   word-break: normal;
   overflow-wrap: break-word;
 }
 
+.calendar-week-detail__topic {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.calendar-week-detail__course {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.calendar-week-detail__purpose {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
 .calendar-week-detail__close {
   flex-shrink: 0;
   margin-left: auto;
-  min-height: 26px;
-  padding: 2px 8px;
+  min-height: 28px;
+  padding: 2px 10px;
 }
 
 .calendar-week-detail__footer {
@@ -1410,8 +1502,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding-top: 4px;
+  gap: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-hairline);
 }
 
@@ -1430,7 +1522,7 @@
 }
 
 .calendar-session-tile.is-completed-task {
-  background-color: var(--success-soft);
+  background-color: var(--bg-surface);
   border-left-color: var(--success);
 }
 
@@ -1530,20 +1622,35 @@
   display: none;
 }
 
+.session-context-menu-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1350;
+}
+
 .session-context-dropdown {
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  min-width: 150px;
-  z-index: 30;
+  min-width: 172px;
+  z-index: 1351;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
+  box-shadow: var(--shadow-popover);
   padding: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  pointer-events: auto;
+  animation: popoverIn var(--transition-fast);
+}
+
+.session-context-dropdown--portal {
+  position: fixed;
+  right: auto;
+  top: auto;
 }
 
 .session-context-item {

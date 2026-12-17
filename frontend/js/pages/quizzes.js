@@ -2,6 +2,7 @@ import { api } from "../api.js";
 import { clearEl, el } from "../sanitize.js";
 import { announcePage, filterDisplayTopics, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
+import { attachHoldToConfirm } from "../ui/hold-confirm.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
 
@@ -15,17 +16,22 @@ function quizStatusBadge(status) {
 
 function openDeleteQuizModal(quiz, onDeleted) {
   const btn = el("button", { type: "button", className: "btn btn--danger" }, "Delete quiz");
-  btn.addEventListener("click", async () => {
-    setSubmitting(btn, true, "Deleting…");
-    try {
-      await api.deleteQuiz(quiz.id);
-      closeModal();
-      showToast("Quiz deleted.", "success");
-      await onDeleted();
-    } catch (err) {
-      showToast(err.message, "error", err.requestId);
-      setSubmitting(btn, false);
-    }
+  attachHoldToConfirm(btn, {
+    label: "Delete quiz",
+    durationMs: 2500,
+    holdingPrefix: "Deleting",
+    armedLabel: "Press Enter again to delete",
+    busyLabel: "Deleting…",
+    onConfirm: async () => {
+      try {
+        await api.deleteQuiz(quiz.id);
+        closeModal();
+        showToast("Quiz deleted.", "success");
+        await onDeleted();
+      } catch (err) {
+        showToast(err.message, "error", err.requestId);
+      }
+    },
   });
   openModal({
     title: "Delete quiz",

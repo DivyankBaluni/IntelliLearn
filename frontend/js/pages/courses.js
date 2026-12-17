@@ -3,6 +3,7 @@ import { setState } from "../state.js";
 import { clearEl, el } from "../sanitize.js";
 import { announcePage, countDisplayTopics, formatTopicCountLabel, refreshSidebarData, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
+import { attachHoldToConfirm } from "../ui/hold-confirm.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { formatLocalIsoDate, getWeekDates, isSessionOverdue, parseIsoDate } from "../ui/planner-calendar.js";
 import { showToast } from "../ui/toast.js";
@@ -127,18 +128,23 @@ function openCreateCourseModal(onCreated) {
 
 function openDeleteCourseModal(course, onDeleted) {
   const confirmBtn = el("button", { type: "button", className: "btn btn--danger" }, "Delete subject");
-  confirmBtn.addEventListener("click", async () => {
-    setSubmitting(confirmBtn, true, "Deleting…");
-    try {
-      await api.deleteCourse(course.id);
-      closeModal();
-      showToast("Subject deleted.", "success");
-      await refreshSidebarData();
-      await onDeleted();
-    } catch (err) {
-      showToast(err.message, "error", err.requestId);
-      setSubmitting(confirmBtn, false);
-    }
+  attachHoldToConfirm(confirmBtn, {
+    label: "Delete subject",
+    durationMs: 2500,
+    holdingPrefix: "Deleting",
+    armedLabel: "Press Enter again to delete",
+    busyLabel: "Deleting…",
+    onConfirm: async () => {
+      try {
+        await api.deleteCourse(course.id);
+        closeModal();
+        showToast("Subject deleted.", "success");
+        await refreshSidebarData();
+        await onDeleted();
+      } catch (err) {
+        showToast(err.message, "error", err.requestId);
+      }
+    },
   });
 
   openModal({

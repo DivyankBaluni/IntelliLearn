@@ -3,6 +3,7 @@ import { icon } from "../icons.js";
 import { clearEl, el, renderMarkdownLite } from "../sanitize.js";
 import { announcePage, filterDisplayTopics, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
+import { attachHoldToConfirm } from "../ui/hold-confirm.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
 
@@ -100,17 +101,22 @@ function openRenameModal(conv, onRenamed) {
 
 function openDeleteConversationModal(conv, onDeleted) {
   const delBtn = el("button", { type: "button", className: "btn btn--danger" }, "Delete");
-  delBtn.addEventListener("click", async () => {
-    setSubmitting(delBtn, true, "Deleting…");
-    try {
-      await api.deleteConversation(conv.id);
-      closeModal();
-      showToast("Conversation deleted.", "success");
-      await onDeleted();
-    } catch (err) {
-      showToast(err.message, "error", err.requestId);
-      setSubmitting(delBtn, false);
-    }
+  attachHoldToConfirm(delBtn, {
+    label: "Delete",
+    durationMs: 2500,
+    holdingPrefix: "Deleting",
+    armedLabel: "Press Enter again to delete",
+    busyLabel: "Deleting…",
+    onConfirm: async () => {
+      try {
+        await api.deleteConversation(conv.id);
+        closeModal();
+        showToast("Conversation deleted.", "success");
+        await onDeleted();
+      } catch (err) {
+        showToast(err.message, "error", err.requestId);
+      }
+    },
   });
 
   openModal({

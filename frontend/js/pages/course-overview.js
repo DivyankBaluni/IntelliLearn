@@ -3,6 +3,7 @@ import { setState } from "../state.js";
 import { clearEl, el } from "../sanitize.js";
 import { announcePage, filterDisplayTopics, refreshSidebarData, renderShell } from "../shell.js";
 import { createField, setSubmitting } from "../ui/form.js";
+import { attachHoldToConfirm } from "../ui/hold-confirm.js";
 import { closeModal, openModal } from "../ui/modal.js";
 import { showToast } from "../ui/toast.js";
 
@@ -275,35 +276,34 @@ function renderTopicNode(node, flatTopics, onReload) {
         "Prerequisites",
       ),
     );
-    actions.appendChild(
-      el(
-        "button",
-        {
-          type: "button",
-          className: "btn btn--danger btn--sm",
-          onClick: async () => {
+    const topicDelBtn = el("button", { type: "button", className: "btn btn--danger btn--sm" }, "Delete");
+    attachHoldToConfirm(topicDelBtn, {
+      label: "Delete",
+      durationMs: 2500,
+      holdingPrefix: "Deleting",
+      armedLabel: "Enter again to delete",
+      busyLabel: "Deleting…",
+      onConfirm: async () => {
+        try {
+          await api.deleteTopic(node.id, false);
+          showToast("Topic deleted.", "success");
+          await onReload();
+        } catch (err) {
+          if (err.code === "topic_not_empty" && window.confirm("Topic is not empty. Cascade delete children and materials?")) {
             try {
-              await api.deleteTopic(node.id, false);
-              showToast("Topic deleted.", "success");
+              await api.deleteTopic(node.id, true);
+              showToast("Topic and descendants deleted.", "success");
               await onReload();
-            } catch (err) {
-              if (err.code === "topic_not_empty" && window.confirm("Topic is not empty. Cascade delete children and materials?")) {
-                try {
-                  await api.deleteTopic(node.id, true);
-                  showToast("Topic and descendants deleted.", "success");
-                  await onReload();
-                } catch (err2) {
-                  showToast(err2.message, "error", err2.requestId);
-                }
-              } else {
-                showToast(err.message, "error", err.requestId);
-              }
+            } catch (err2) {
+              showToast(err2.message, "error", err2.requestId);
             }
-          },
-        },
-        "Delete",
-      ),
-    );
+          } else {
+            showToast(err.message, "error", err.requestId);
+          }
+        }
+      },
+    });
+    actions.appendChild(topicDelBtn);
   }
 
   const metaParts = [];

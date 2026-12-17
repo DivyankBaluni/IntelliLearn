@@ -1,6 +1,7 @@
 import { api } from "../api.js";
 import { clearEl, el } from "../sanitize.js";
 import { setSubmitting } from "./form.js";
+import { attachHoldToConfirm } from "./hold-confirm.js";
 import { closeModal, openModal } from "./modal.js";
 import { showToast } from "./toast.js";
 
@@ -124,20 +125,24 @@ export async function openSetupModal() {
     }
   });
 
-  removeBtn.addEventListener("click", async () => {
-    feedbackBox.hidden = true;
-    setSubmitting(removeBtn, true, "Removing…");
-    try {
-      await api.deleteLlmKey();
-      keyInput.value = "";
-      setFeedback("Groq API key removed. AI features will require a new key.", true);
-      showToast("Groq API key removed.", "success");
-      await loadStatus();
-    } catch (err) {
-      setFeedback(err.message || "Failed to remove key.", false);
-    } finally {
-      setSubmitting(removeBtn, false);
-    }
+  attachHoldToConfirm(removeBtn, {
+    label: "Remove key",
+    durationMs: 2500,
+    holdingPrefix: "Removing",
+    armedLabel: "Press Enter again to remove",
+    busyLabel: "Removing…",
+    onConfirm: async () => {
+      feedbackBox.hidden = true;
+      try {
+        await api.deleteLlmKey();
+        keyInput.value = "";
+        setFeedback("Groq API key removed. AI features will require a new key.", true);
+        showToast("Groq API key removed.", "success");
+        await loadStatus();
+      } catch (err) {
+        setFeedback(err.message || "Failed to remove key.", false);
+      }
+    },
   });
 
   const form = el(

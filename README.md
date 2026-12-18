@@ -6,7 +6,6 @@
 
 An AI-powered adaptive learning platform that organizes academic coursework, identifies knowledge gaps, personalizes study recommendations, and provides a source-grounded AI Study Partner.
 
-[![CI](https://github.com/DivyankBaluni/IntelliLearn/actions/workflows/ci.yml/badge.svg)](https://github.com/DivyankBaluni/IntelliLearn/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-171614?style=flat-square&logo=python&logoColor=b4a2f8&labelColor=272521&color=5b46b5)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.165-171614?style=flat-square&logo=fastapi&logoColor=b4a2f8&labelColor=272521&color=5b46b5)
 ![PostgreSQL 15+](https://img.shields.io/badge/PostgreSQL-15%2B-171614?style=flat-square&logo=postgresql&logoColor=b4a2f8&labelColor=272521&color=5b46b5)
